@@ -30,6 +30,29 @@ The Mac utility requests the export with a serial command and decodes
 prefixed base64 lines separately from console logs. The future
 `AudioPlayer` will consume prepared PCM through I²S/DMA to the PCM5102A.
 
+### Optional on-device text generation
+
+[The TinyStories generator](../main/tinystories.cpp) runs the pinned
+`stories260K` FP32 checkpoint with its 512-entry vocabulary, a 32-token
+context and a fixed English prefix. The model was trained to continue
+children's stories, so this experiment checks the pipeline and
+resource budget before evaluating musical prompts. The generated phrase
+uses the OLED's printable characters and fits in 60 bytes. The application
+uses one selected phrase for both display and PicoTTS. Failed generation
+falls back to the built-in phrases.
+
+The optional build embeds the checkpoint and tokenizer in application
+flash. Each generation copies the weights to aligned PSRAM and allocates
+the inference workspace there. Both allocations are released before TTS.
+The app task yields between tokens and starts generation outside a WAV
+download. The serial measurements include these yields and prompt
+processing. The flash layout and WAV transport use the existing design.
+
+The [TinyStories model card](https://huggingface.co/karpathy/tinyllamas)
+lists MIT for the checkpoint. The inference implementation adapts the
+[llama2.c reference](https://github.com/karpathy/llama2.c/tree/350e04fe35433e6d2941dce5a1f53308f87058eb)
+under the included [MIT license](../main/llama2c-LICENSE).
+
 ## Hardware baseline
 
 | Item | Design |

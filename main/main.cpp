@@ -8,6 +8,7 @@
 #include "esp_log.h"
 #include "esp_psram.h"
 #include "esp_system.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "speech_synthesizer.hpp"
@@ -90,9 +91,11 @@ extern "C" void app_main()
 
     const auto phrases = text_generator::sample_phrases();
     std::size_t phrase_index = 0;
+    auto generated = text_generator::generate_phrase();
+    const char* selected = generated.front() ? generated.data() : phrases[phrase_index];
     PcmAudio latest_audio;
     oled::Frame frame{};
-    draw_phrase(frame, phrase_index, phrases[phrase_index]);
+    draw_phrase(frame, phrase_index, selected);
 
     Sh1106 display(board::kOled);
     const esp_err_t display_status = display.initialize(frame);
@@ -108,8 +111,15 @@ extern "C" void app_main()
         const bool pressed = button_pressed();
         switch (boot.update(pressed, xTaskGetTickCount())) {
         case BootAction::next_phrase:
-            phrase_index = (phrase_index + 1) % phrases.size();
-            draw_phrase(frame, phrase_index, phrases[phrase_index]);
+            if (text_generator::llm_enabled() && wav_serial::download_in_progress()) {
+                break;
+            }
+            generated = text_generator::generate_phrase();
+            if (!generated.front()) {
+                phrase_index = (phrase_index + 1) % phrases.size();
+            }
+            selected = generated.front() ? generated.data() : phrases[phrase_index];
+            draw_phrase(frame, phrase_index, selected);
             if (display_status == ESP_OK) {
                 show_frame(display, frame);
             }
@@ -125,7 +135,11 @@ extern "C" void app_main()
             if (wav_serial::download_in_progress()) {
                 ESP_LOGI(kTag, "Finish downloading the current WAV before rendering again");
             } else {
-                err = speech::synthesize(phrases[phrase_index], latest_audio);
+                const auto started = esp_timer_get_time();
+                err = speech::synthesize(selected, latest_audio);
+                ESP_LOGI(kTag, "TTS: %" PRId64 " ms, PSRAM free %zu B",
+                         (esp_timer_get_time() - started) / 1000,
+                         heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
             }
             if (err == ESP_OK) {
                 ESP_LOGI(kTag, "Phrase %u ready to download", static_cast<unsigned>(phrase_index + 1));

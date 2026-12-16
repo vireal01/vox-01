@@ -64,16 +64,69 @@ have separate module APIs within the existing ESP-IDF component.
   `wav_header_test`. `python -m unittest discover -s tests -v` passed eight tests.
 - Target — The clean ESP-IDF v5.5.1 build passed with
   `IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -D COMPONENTS=main -D EXTRA_COMPONENT_DIRS="$PICO_CHECKOUT" build`.
-- Device — The refactored image awaits a repeat of the OLED, BOOT and
-  download checks. The observations above are from the preceding image.
+- Device — The earlier observations above are from the preceding image.
+  The experiment below exercises the refactored OLED, BOOT and WAV paths.
 
-**Next action** — Verify the refactored image on the board and listen to
-the downloaded WAV on the Mac to confirm that it matches the OLED phrase.
-For the next iteration, consider a small on-device English template
-generator that feeds the same text to the OLED and PicoTTS. Acceptance
-would be distinct phrases from the same topic and musical direction, with
-each downloaded WAV matching its OLED preview. This scope needs explicit
-approval before implementation.
+**Listening check** — The full phrase in the original WAV still needs
+listening confirmation. See the latest device evidence in the
+[standalone text experiment](#standalone-text-llm-experiment--active).
+
+## Standalone text LLM experiment — active
+
+**Approved scope** — Run a small text model offline on the ESP32-S3 and
+measure memory and speed. Use the existing OLED, PicoTTS and serial WAV
+path to try the generated phrase. This is the text-generation slice of
+M5. Controls for topic and direction, DSP and playback are deferred.
+See [implementation details](ARCHITECTURE.md#optional-on-device-text-generation)
+and [build and test commands](../README.md#try-offline-text-generation).
+
+**Acceptance** — Boot and short BOOT presses generate bounded, distinct
+English text on the board. A long BOOT press renders the previewed text
+and the Mac retrieves a valid WAV. Record flash use, generation time,
+forward throughput and PSRAM before, during and after inference. Check
+OLED readability and listen for the complete phrase before closing the
+experiment.
+
+**Host** — `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v`
+passed eight tests. The BOOT and WAV header C++20 tests passed with the
+SDK include path recorded above. The TinyStories host test from the
+[README](../README.md#try-offline-text-generation) passed with the same
+include path and found 31 distinct phrases across 32 seeds. A local
+comparison of 5,120 prompt and continuation logits against the pinned llama2.c
+reference gave a maximum absolute error of 0.0000153.
+
+**Target** — Both ESP-IDF v5.5.1 builds passed with the pinned PicoTTS
+checkout. The local SDK reports `v5.5.1-dirty` because its Wi-Fi
+submodule differs from the tag. Wi-Fi was outside both builds. The command
+was
+`IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B "$OUT" -D "SDKCONFIG=$PWD/$OUT/sdkconfig" -D COMPONENTS=main -D EXTRA_COMPONENT_DIRS="$PICO_CHECKOUT" build`.
+The baseline used `OUT=build/baseline`. The experiment used
+`OUT=build/llm` and added `-D VOX_LLM_ASSETS="$PWD/build/llm-assets"`
+before `build`. The images were 1,873,952 and 2,949,072 bytes
+respectively. The 3 MiB app partition has 196,656 bytes free with TinyStories.
+
+**On device** — Flashed the experimental build from `build/llm` with
+`python -m esptool --chip esp32s3 -p "$PORT" -b 921600 --before default_reset --after hard_reset write_flash @flash_args`.
+The ESP32-S3 ran at 160 MHz with 8 MiB PSRAM at 40 MHz. Reset produced one
+phrase and a short BOOT signal produced a different phrase. The SH1106
+responded at `0x3c` and accepted the display frame. The first waveform
+export reset the board with a main-task stack overflow. After increasing
+the stack to 6 KiB, a long BOOT signal rendered the preview in 3.499 s
+and the Mac received a complete 69,548-byte WAV. `afinfo` reported mono
+PCM16 at 16 kHz and 2.172 s. Local Whisper tiny.en, run with
+`whisper-cli -np -nt -ng -l en -m "$WHISPER_MODEL" -f "$WAV"`, transcribed
+the exact preview, “The little birdie was filled with water.” Another
+short BOOT signal generated a third phrase after the download.
+
+| Final device run | Setup | Inference | Forward passes/s | Free PSRAM before / active / after |
+| --- | ---: | ---: | ---: | ---: |
+| On reset | 190 ms | 759 ms | 25.00 | 8,384,652 / 7,253,124 / 8,384,652 B |
+| Short BOOT before TTS | 190 ms | 680 ms | 24.97 | 8,383,524 / 7,251,996 / 8,383,524 B |
+| Short BOOT after TTS and export | 190 ms | 720 ms | 24.97 | 6,941,724 / 5,810,196 / 6,941,724 B |
+
+**Next action** — Check readability on the physical OLED and listen to
+the saved WAV. The serial log, binary WAV check and local transcription
+cover the automated device pass.
 
 ## Future milestones
 
