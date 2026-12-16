@@ -27,8 +27,9 @@ intelligible WAV that we can retrieve and open on the Mac?
    the selection in place.
 2. Synthesize the phrase offline with one default English voice, using
    [PicoTTS for ESP-IDF](https://github.com/DiUS/esp-picotts) as the first
-   candidate. Keep the latest completed WAV in RAM using the engine's
-   native sample rate. Report when the render is ready or fails.
+   candidate. Keep the latest completed PCM using the engine's
+   native sample rate in PSRAM and add a WAV header during export. Report
+   when the render is ready or fails.
 3. Use a small Mac utility to request the completed WAV over USB serial
    and save it locally. Open it in an audio player and listen for the full
    displayed phrase. The serial transfer carries the WAV bytes separately
@@ -54,7 +55,20 @@ parser verified 131,072 PCM bytes, mono PCM16, 16 kHz and 4.096 seconds of
 audio. Listening to confirm the full spoken phrase matches the OLED text
 remains open.
 
-**Next action** — Confirm the phrase by listening to the WAV on the Mac.
+**PCM refactor** — The text stub, PicoTTS synthesis and WAV serial export
+have separate module APIs within the existing ESP-IDF component.
+
+- Host — The BOOT and WAV header tests compiled with
+  `c++ -isystem "$SDK_CPP_HEADERS" -std=c++20 -Wall -Wextra -Werror -I main tests/$test.cpp -o build/host/$test`
+  and passed when run as `build/host/$test` for `boot_button_test` and
+  `wav_header_test`. `python -m unittest discover -s tests -v` passed eight tests.
+- Target — The clean ESP-IDF v5.5.1 build passed with
+  `IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -D COMPONENTS=main -D EXTRA_COMPONENT_DIRS="$PICO_CHECKOUT" build`.
+- Device — The refactored image awaits a repeat of the OLED, BOOT and
+  download checks. The observations above are from the preceding image.
+
+**Next action** — Verify the refactored image on the board and listen to
+the downloaded WAV on the Mac to confirm that it matches the OLED phrase.
 For the next iteration, consider a small on-device English template
 generator that feeds the same text to the OLED and PicoTTS. Acceptance
 would be distinct phrases from the same topic and musical direction, with

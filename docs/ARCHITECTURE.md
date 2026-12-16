@@ -12,7 +12,9 @@ under `main/` runs in the FreeRTOS main task.
 | --- | --- |
 | [`main/main.cpp`](../main/main.cpp) | Boot diagnostics, BOOT polling, phrase selection and render status on the OLED. |
 | [`main/boot_button.hpp`](../main/boot_button.hpp) | Debounce and distinguish short presses from holds. |
-| [`main/speech_wav.cpp`](../main/speech_wav.cpp) | PicoTTS capture, RAM-backed WAV and download over the UART0 console. |
+| [`main/text_generator.cpp`](../main/text_generator.cpp) | Supplies the four fixed English phrases used by the text generator stub. |
+| [`main/speech_synthesizer.cpp`](../main/speech_synthesizer.cpp) | Synthesizes text with PicoTTS and returns a borrowed [mono PCM16 view](../main/pcm_audio.hpp) with the native sample rate. |
+| [`main/wav_serial.cpp`](../main/wav_serial.cpp) | Wraps PCM in a WAV header during debug download over UART0. |
 | [`main/board.hpp`](../main/board.hpp) | Pin assignments and OLED bus settings. |
 | [`main/sh1106.cpp`](../main/sh1106.cpp) | SH1106 initialization and page writes through the native ESP-IDF I²C master. |
 | [`main/oled_text.cpp`](../main/oled_text.cpp) | Uppercase bitmap font, word wrapping and clipping into a page buffer. |
@@ -21,10 +23,12 @@ Build configuration lives in [`sdkconfig.defaults`](../sdkconfig.defaults).
 It targets ESP32-S3 with a 3 MiB factory app partition for the English voice
 resources, DIO flash at 40 MHz and octal PSRAM at 40 MHz. ESP-IDF tests PSRAM
 at boot. Large ordinary allocations can use PSRAM for the PicoTTS workspace,
-with internal heap reserved for peripheral needs. The last complete WAV is
-held in PSRAM. The Mac utility requests it with a serial command and decodes
-prefixed base64 lines separately from console logs. The future audio timing
-model below applies when the device gains playback.
+with internal heap reserved for peripheral needs. The synthesizer keeps
+the last complete PCM buffer in PSRAM and retains it if a subsequent
+render fails. The application keeps that buffer stable during WAV export.
+The Mac utility requests the export with a serial command and decodes
+prefixed base64 lines separately from console logs. The future
+`AudioPlayer` will consume prepared PCM through I²S/DMA to the PCM5102A.
 
 ## Hardware baseline
 

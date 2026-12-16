@@ -30,6 +30,16 @@ class WavTransferTest(unittest.TestCase):
         data = sample_wav()
         self.assertEqual(receive_wav(transfer(data)), data)
 
+    def test_header_and_pcm_in_separate_lines(self):
+        data = sample_wav()
+        response = io.BytesIO(
+            b"VOXWAV BEGIN %d\n" % len(data)
+            + b"VOXWAV DATA " + base64.b64encode(data[:44]) + b"\n"
+            + b"VOXWAV DATA " + base64.b64encode(data[44:]) + b"\n"
+            + b"VOXWAV END\n"
+        )
+        self.assertEqual(receive_wav(response), data)
+
     def test_missing_recording(self):
         with self.assertRaisesRegex(ValueError, "No WAV on the board"):
             receive_wav(io.BytesIO(b"VOXWAV ERROR NO_RECORDING\r\n"))

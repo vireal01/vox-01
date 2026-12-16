@@ -1,11 +1,7 @@
 #include <cinttypes>
-#include <iterator>
 
 #include "board.hpp"
 #include "boot_button.hpp"
-#include "driver/uart.h"
-#include "driver/uart_vfs.h"
-#include "esp_check.h"
 #include "esp_chip_info.h"
 #include "esp_flash.h"
 #include "esp_heap_caps.h"
@@ -14,8 +10,9 @@
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "sdkconfig.h"
-#include "speech_wav.hpp"
+#include "speech_synthesizer.hpp"
+#include "text_generator.hpp"
+#include "wav_serial.hpp"
 
 namespace {
 
@@ -24,13 +21,6 @@ constexpr TickType_t kPollTicks = pdMS_TO_TICKS(10);
 constexpr TickType_t kDebounceTicks = pdMS_TO_TICKS(30);
 constexpr TickType_t kHoldTicks = pdMS_TO_TICKS(1000);
 static_assert(kPollTicks > 0 && kDebounceTicks > kPollTicks && kHoldTicks > kDebounceTicks);
-
-constexpr const char* kPhrases[] = {
-    "Hardware bring-up ready. Press BOOT to change the phrase.",
-    "Patch cables are the shortest path between two ideas.",
-    "Every voice starts with a little bit of air.",
-    "Signal check complete. The next patch is yours.",
-};
 
 void log_boot_diagnostics()
 {
@@ -56,14 +46,14 @@ void log_boot_diagnostics()
     ESP_LOGI(kTag, "Detected PSRAM: %zu bytes", psram_size);
 }
 
-void draw_phrase(oled::Frame& frame, std::size_t index)
+void draw_phrase(oled::Frame& frame, std::size_t index, const char* phrase)
 {
     for (auto& page : frame) {
         page.fill(0);
     }
     oled::draw_wrapped(frame, 0, "VOX-01");
-    oled::draw_wrapped(frame, 2, kPhrases[index]);
-    ESP_LOGI(kTag, "Phrase %u: %s", static_cast<unsigned>(index + 1), kPhrases[index]);
+    oled::draw_wrapped(frame, 2, phrase);
+    ESP_LOGI(kTag, "Phrase %u: %s", static_cast<unsigned>(index + 1), phrase);
 }
 
 void show_frame(Sh1106& display, const oled::Frame& frame)
@@ -72,26 +62,6 @@ void show_frame(Sh1106& display, const oled::Frame& frame)
     if (err != ESP_OK) {
         ESP_LOGW(kTag, "OLED update failed: %s", esp_err_to_name(err));
     }
-}
-
-esp_err_t initialize_wav_serial()
-{
-    uart_config_t config{};
-    config.baud_rate = CONFIG_ESP_CONSOLE_UART_BAUDRATE;
-    config.data_bits = UART_DATA_8_BITS;
-    config.parity = UART_PARITY_DISABLE;
-    config.stop_bits = UART_STOP_BITS_1;
-    config.flow_ctrl = UART_HW_FLOWCTRL_DISABLE;
-    config.source_clk = UART_SCLK_XTAL;
-
-    ESP_RETURN_ON_ERROR(uart_param_config(UART_NUM_0, &config), kTag, "Configure WAV UART");
-    ESP_RETURN_ON_ERROR(uart_set_pin(UART_NUM_0, board::kConsoleTx, board::kConsoleRx,
-                                     UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE),
-                        kTag, "Route WAV UART");
-    ESP_RETURN_ON_ERROR(uart_driver_install(UART_NUM_0, 256, 0, 0, nullptr, 0),
-                        kTag, "Install WAV UART driver");
-    uart_vfs_dev_use_driver(UART_NUM_0);
-    return ESP_OK;
 }
 
 bool button_pressed()
@@ -104,7 +74,7 @@ bool button_pressed()
 extern "C" void app_main()
 {
     log_boot_diagnostics();
-    const esp_err_t uart_status = initialize_wav_serial();
+    const esp_err_t uart_status = wav_serial::initialize();
     if (uart_status != ESP_OK) {
         ESP_LOGW(kTag, "WAV download disabled: %s", esp_err_to_name(uart_status));
     } else {
@@ -118,9 +88,11 @@ extern "C" void app_main()
     button_config.pull_up_en = GPIO_PULLUP_ENABLE;
     ESP_ERROR_CHECK(gpio_config(&button_config));
 
+    const auto phrases = text_generator::sample_phrases();
     std::size_t phrase_index = 0;
+    PcmAudio latest_audio;
     oled::Frame frame{};
-    draw_phrase(frame, phrase_index);
+    draw_phrase(frame, phrase_index, phrases[phrase_index]);
 
     Sh1106 display(board::kOled);
     const esp_err_t display_status = display.initialize(frame);
@@ -132,12 +104,12 @@ extern "C" void app_main()
     BootButton boot(button_pressed(), xTaskGetTickCount(), kDebounceTicks, kHoldTicks);
     for (;;) {
         vTaskDelay(kPollTicks);
-        speech::poll_serial();
+        wav_serial::poll(latest_audio);
         const bool pressed = button_pressed();
         switch (boot.update(pressed, xTaskGetTickCount())) {
         case BootAction::next_phrase:
-            phrase_index = (phrase_index + 1) % std::size(kPhrases);
-            draw_phrase(frame, phrase_index);
+            phrase_index = (phrase_index + 1) % phrases.size();
+            draw_phrase(frame, phrase_index, phrases[phrase_index]);
             if (display_status == ESP_OK) {
                 show_frame(display, frame);
             }
@@ -149,7 +121,12 @@ extern "C" void app_main()
                 oled::draw_wrapped(frame, 0, "VOX-01 Rendering");
                 show_frame(display, frame);
             }
-            const esp_err_t err = speech::render(kPhrases[phrase_index]);
+            esp_err_t err = ESP_ERR_INVALID_STATE;
+            if (wav_serial::download_in_progress()) {
+                ESP_LOGI(kTag, "Finish downloading the current WAV before rendering again");
+            } else {
+                err = speech::synthesize(phrases[phrase_index], latest_audio);
+            }
             if (err == ESP_OK) {
                 ESP_LOGI(kTag, "Phrase %u ready to download", static_cast<unsigned>(phrase_index + 1));
             } else {
