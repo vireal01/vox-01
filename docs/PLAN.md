@@ -16,7 +16,7 @@ debounced BOOT phrase cycling were verified on the device.
 [README.md](../README.md) contains the commands and device checks used to
 collect evidence.
 
-## English TTS on ESP32-S3 — verified
+## English TTS on ESP32-S3 — render and download verified
 
 **Question** — Can the ESP32-S3 turn the phrase shown on the OLED into an
 intelligible WAV that we can retrieve and open on the Mac?
@@ -39,18 +39,27 @@ with a long press, and retrieve a WAV that opens on the Mac and contains
 that complete phrase. Voice settings, effects, performance benchmarking
 and playback on the board are deferred.
 
-**Software and build** — The C++ host test passed short presses, holds,
-debounce and timer wraparound. Seven Python tests passed for WAV reception,
-unavailable recordings and stalled transfers. The ESP32-S3 build passed
-with ESP-IDF v5.5.1 and the pinned PicoTTS checkout.
+**Host checks** — The C++20 BOOT test passed short presses, holds, debounce
+and timer wraparound. `python -m unittest discover -s tests -v` passed all
+seven WAV receiver tests.
 
-**On-device result** — The user confirmed the render after holding BOOT.
-With the updated UART configuration and downloader, the Mac saved
-`vox-test.wav`. The WAV parser verified 131,072 PCM bytes, mono, 16-bit,
-16 kHz, and 4.096 seconds of audio. The file is a local test artifact.
+**Target build** — The build passed with ESP-IDF v5.5.1 and the pinned
+PicoTTS checkout. The command was
+`IDF_COMPONENT_MANAGER=0 idf.py -D COMPONENTS=main -D EXTRA_COMPONENT_DIRS="$PICO_CHECKOUT" build`,
+where `PICO_CHECKOUT` is the path to the pinned checkout.
 
-**Next action** — Choose the next iteration. No voice effects or playback
-work is approved by this result.
+**On-device result** — The user confirmed the render after holding BOOT
+and the OLED display. The Mac saved `vox-test.wav` over USB serial. The WAV
+parser verified 131,072 PCM bytes, mono PCM16, 16 kHz and 4.096 seconds of
+audio. Listening to confirm the full spoken phrase matches the OLED text
+remains open.
+
+**Next action** — Confirm the phrase by listening to the WAV on the Mac.
+For the next iteration, consider a small on-device English template
+generator that feeds the same text to the OLED and PicoTTS. Acceptance
+would be distinct phrases from the same topic and musical direction, with
+each downloaded WAV matching its OLED preview. This scope needs explicit
+approval before implementation.
 
 ## Future milestones
 

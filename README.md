@@ -59,9 +59,12 @@ BOOT, tap EN/RESET, release BOOT, then retry flashing.
 
 ## Render a phrase and retrieve the WAV
 
-Build and flash the entire experiment image using the steps above. It uses
-a different partition table from M0. The first managed build fetches the
-PicoTTS dependency pinned in [`main/idf_component.yml`](main/idf_component.yml).
+If you are upgrading an M0 checkout, back up `sdkconfig` and rerun
+`idf.py set-target esp32s3` before building. The TTS firmware uses a 3 MiB
+factory partition and enables heap allocations in PSRAM. Flash the entire
+image so the bootloader, partition table and app are updated together.
+The first managed build fetches the PicoTTS dependency pinned in
+[`main/idf_component.yml`](main/idf_component.yml).
 [PicoTTS source and voice notice](https://github.com/DiUS/esp-picotts/blob/4ff043750e937587194a5cfc7c8b1bfe494183ae/pico/lib/NOTICE)
 
 1. While the app is running, tap BOOT to select a phrase and hold BOOT for
