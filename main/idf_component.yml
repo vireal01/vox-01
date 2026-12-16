@@ -1,0 +1,4 @@
+dependencies:
+  picotts:
+    git: https://github.com/DiUS/esp-picotts.git
+    version: 4ff043750e937587194a5cfc7c8b1bfe494183ae

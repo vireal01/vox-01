@@ -2,6 +2,10 @@
 #include <iterator>
 
 #include "board.hpp"
+#include "boot_button.hpp"
+#include "driver/uart.h"
+#include "driver/uart_vfs.h"
+#include "esp_check.h"
 #include "esp_chip_info.h"
 #include "esp_flash.h"
 #include "esp_heap_caps.h"
@@ -10,13 +14,16 @@
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "sdkconfig.h"
+#include "speech_wav.hpp"
 
 namespace {
 
 constexpr char kTag[] = "vox01";
 constexpr TickType_t kPollTicks = pdMS_TO_TICKS(10);
 constexpr TickType_t kDebounceTicks = pdMS_TO_TICKS(30);
-static_assert(kPollTicks > 0 && kDebounceTicks > kPollTicks);
+constexpr TickType_t kHoldTicks = pdMS_TO_TICKS(1000);
+static_assert(kPollTicks > 0 && kDebounceTicks > kPollTicks && kHoldTicks > kDebounceTicks);
 
 constexpr const char* kPhrases[] = {
     "Hardware bring-up ready. Press BOOT to change the phrase.",
@@ -59,6 +66,34 @@ void draw_phrase(oled::Frame& frame, std::size_t index)
     ESP_LOGI(kTag, "Phrase %u: %s", static_cast<unsigned>(index + 1), kPhrases[index]);
 }
 
+void show_frame(Sh1106& display, const oled::Frame& frame)
+{
+    const esp_err_t err = display.show(frame);
+    if (err != ESP_OK) {
+        ESP_LOGW(kTag, "OLED update failed: %s", esp_err_to_name(err));
+    }
+}
+
+esp_err_t initialize_wav_serial()
+{
+    uart_config_t config{};
+    config.baud_rate = CONFIG_ESP_CONSOLE_UART_BAUDRATE;
+    config.data_bits = UART_DATA_8_BITS;
+    config.parity = UART_PARITY_DISABLE;
+    config.stop_bits = UART_STOP_BITS_1;
+    config.flow_ctrl = UART_HW_FLOWCTRL_DISABLE;
+    config.source_clk = UART_SCLK_XTAL;
+
+    ESP_RETURN_ON_ERROR(uart_param_config(UART_NUM_0, &config), kTag, "Configure WAV UART");
+    ESP_RETURN_ON_ERROR(uart_set_pin(UART_NUM_0, board::kConsoleTx, board::kConsoleRx,
+                                     UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE),
+                        kTag, "Route WAV UART");
+    ESP_RETURN_ON_ERROR(uart_driver_install(UART_NUM_0, 256, 0, 0, nullptr, 0),
+                        kTag, "Install WAV UART driver");
+    uart_vfs_dev_use_driver(UART_NUM_0);
+    return ESP_OK;
+}
+
 bool button_pressed()
 {
     return gpio_get_level(board::kBootButton) == 0;
@@ -69,6 +104,13 @@ bool button_pressed()
 extern "C" void app_main()
 {
     log_boot_diagnostics();
+    const esp_err_t uart_status = initialize_wav_serial();
+    if (uart_status != ESP_OK) {
+        ESP_LOGW(kTag, "WAV download disabled: %s", esp_err_to_name(uart_status));
+    } else {
+        ESP_LOGI(kTag, "WAV UART ready (TX GPIO %d, RX GPIO %d)",
+                 static_cast<int>(board::kConsoleTx), static_cast<int>(board::kConsoleRx));
+    }
 
     gpio_config_t button_config{};
     button_config.pin_bit_mask = 1ULL << board::kBootButton;
@@ -87,31 +129,41 @@ extern "C" void app_main()
                  esp_err_to_name(display_status));
     }
 
-    // Seed both states from the pin so a button already held at startup is ignored.
-    bool stable_pressed = button_pressed();
-    bool sampled_pressed = stable_pressed;
-    TickType_t changed_at = xTaskGetTickCount();
+    BootButton boot(button_pressed(), xTaskGetTickCount(), kDebounceTicks, kHoldTicks);
     for (;;) {
         vTaskDelay(kPollTicks);
+        speech::poll_serial();
         const bool pressed = button_pressed();
-        const TickType_t now = xTaskGetTickCount();
-        if (pressed != sampled_pressed) {
-            sampled_pressed = pressed;
-            changed_at = now;
-        }
-        if (sampled_pressed == stable_pressed || now - changed_at < kDebounceTicks) {
-            continue;
-        }
-        stable_pressed = sampled_pressed;
-        if (stable_pressed) {
+        switch (boot.update(pressed, xTaskGetTickCount())) {
+        case BootAction::next_phrase:
             phrase_index = (phrase_index + 1) % std::size(kPhrases);
             draw_phrase(frame, phrase_index);
             if (display_status == ESP_OK) {
-                const esp_err_t err = display.show(frame);
-                if (err != ESP_OK) {
-                    ESP_LOGW(kTag, "OLED update failed: %s", esp_err_to_name(err));
-                }
+                show_frame(display, frame);
             }
+            break;
+        case BootAction::render: {
+            ESP_LOGI(kTag, "Rendering phrase %u", static_cast<unsigned>(phrase_index + 1));
+            if (display_status == ESP_OK) {
+                frame[0].fill(0);
+                oled::draw_wrapped(frame, 0, "VOX-01 Rendering");
+                show_frame(display, frame);
+            }
+            const esp_err_t err = speech::render(kPhrases[phrase_index]);
+            if (err == ESP_OK) {
+                ESP_LOGI(kTag, "Phrase %u ready to download", static_cast<unsigned>(phrase_index + 1));
+            } else {
+                ESP_LOGW(kTag, "Speech render failed: %s", esp_err_to_name(err));
+            }
+            if (display_status == ESP_OK) {
+                frame[0].fill(0);
+                oled::draw_wrapped(frame, 0, err == ESP_OK ? "VOX-01 WAV Ready" : "VOX-01 TTS Error");
+                show_frame(display, frame);
+            }
+            break;
+        }
+        case BootAction::none:
+            break;
         }
     }
 }

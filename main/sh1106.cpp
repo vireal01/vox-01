@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "esp_check.h"
+#include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -46,12 +47,22 @@ esp_err_t Sh1106::initialize(const oled::Frame& frame)
 
     // Allow time for the OLED breakout's power-on reset.
     vTaskDelay(pdMS_TO_TICKS(100));
-    ESP_RETURN_ON_ERROR(i2c_master_probe(bus_, config_.address, kTimeoutMs),
-                        kTag, "Probe OLED at 0x%02x", static_cast<unsigned>(config_.address));
+    std::uint16_t address = config_.address;
+    esp_err_t probe_status = i2c_master_probe(bus_, address, kTimeoutMs);
+    if (probe_status == ESP_ERR_NOT_FOUND && config_.alternate_address != address) {
+        ESP_LOGI(kTag, "No I2C response at 0x%02x; trying 0x%02x",
+                 static_cast<unsigned>(address), static_cast<unsigned>(config_.alternate_address));
+        address = config_.alternate_address;
+        probe_status = i2c_master_probe(bus_, address, kTimeoutMs);
+    }
+    ESP_RETURN_ON_ERROR(probe_status, kTag, "Probe OLED at 0x%02x (SDA GPIO %d, SCL GPIO %d)",
+                        static_cast<unsigned>(address), static_cast<int>(config_.sda),
+                        static_cast<int>(config_.scl));
+    ESP_LOGI(kTag, "I2C device responded at 0x%02x", static_cast<unsigned>(address));
 
     i2c_device_config_t device_config{};
     device_config.dev_addr_length = I2C_ADDR_BIT_LEN_7;
-    device_config.device_address = config_.address;
+    device_config.device_address = address;
     device_config.scl_speed_hz = config_.clock_hz;
     ESP_RETURN_ON_ERROR(i2c_master_bus_add_device(bus_, &device_config, &device_),
                         kTag, "Register OLED");
@@ -75,7 +86,10 @@ esp_err_t Sh1106::initialize(const oled::Frame& frame)
     ESP_RETURN_ON_ERROR(show(frame), kTag, "Write first OLED frame");
 
     constexpr std::uint8_t display_on[] = {kCommand, 0xaf};
-    return i2c_master_transmit(device_, display_on, sizeof(display_on), kTimeoutMs);
+    ESP_RETURN_ON_ERROR(i2c_master_transmit(device_, display_on, sizeof(display_on), kTimeoutMs),
+                        kTag, "Turn on OLED");
+    ESP_LOGI(kTag, "SH1106 setup and first frame sent");
+    return ESP_OK;
 }
 
 esp_err_t Sh1106::show(const oled::Frame& frame) const

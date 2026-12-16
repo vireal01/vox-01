@@ -39,7 +39,7 @@ idf.py build
 An existing `sdkconfig` takes precedence over `sdkconfig.defaults`.
 Back up any local settings before rerunning `set-target` to regenerate the
 configuration. Inspect the current build and device results in
-[PLAN.md](docs/PLAN.md#active-milestone--m0-hardware-bring-up).
+[PLAN.md](docs/PLAN.md#m0-hardware-bring-up--complete).
 
 ## Wire, flash and monitor
 
@@ -57,6 +57,35 @@ idf.py -p /dev/cu.YOUR_BOARD_PORT flash monitor
 Leave BOOT released for a normal reset. If automatic flashing fails, hold
 BOOT, tap EN/RESET, release BOOT, then retry flashing.
 
+## Render a phrase and retrieve the WAV
+
+Build and flash the entire experiment image using the steps above. It uses
+a different partition table from M0. The first managed build fetches the
+PicoTTS dependency pinned in [`main/idf_component.yml`](main/idf_component.yml).
+[PicoTTS source and voice notice](https://github.com/DiUS/esp-picotts/blob/4ff043750e937587194a5cfc7c8b1bfe494183ae/pico/lib/NOTICE)
+
+1. While the app is running, tap BOOT to select a phrase and hold BOOT for
+   about one second to render the selected phrase. Release BOOT and wait
+   for `WAV READY` on the OLED or the ready message in the monitor.
+2. Close the serial monitor with **Ctrl+]** to free the port. Leave the
+   board powered and running so the recording remains in PSRAM.
+3. In the activated ESP-IDF shell, download to a new file and open it on macOS.
+
+```sh
+python scripts/fetch_wav.py /dev/cu.YOUR_BOARD_PORT phrase.wav
+open phrase.wav
+```
+
+The Python helper uses pyserial, which is available in the ESP-IDF
+environment. The saved file contains the board's dry speech. If opening the
+port clears the recording or you want to open the port before rendering,
+start the utility with `--wait` and hold BOOT once it reports that the port
+is open.
+
+```sh
+python scripts/fetch_wav.py --wait /dev/cu.YOUR_BOARD_PORT phrase.wav
+```
+
 ## Run the bring-up checks
 
 1. Save the startup log. Look for an ESP32-S3 with two cores, flash and
@@ -68,8 +97,8 @@ BOOT, tap EN/RESET, release BOOT, then retry flashing.
    in the serial log, check the wiring and address, and reset after fixing it.
 3. Press and release BOOT through a full cycle. The OLED and serial log
    should advance in sync and wrap to the first phrase. Hold BOOT for a
-   second and confirm it advances only once. Release it before trying
-   another press.
+   second and confirm it starts one render and leaves the selection in place
+   when released.
 
 Record observed results in [PLAN.md](docs/PLAN.md). The instructions follow
 the pinned ESP-IDF guide and the project's configuration. A successful local

@@ -1,26 +1,56 @@
 # VOX-01 implementation plan
 
-## Active milestone — M0 hardware bring-up
+## M0 hardware bring-up — complete
 
-**Status** — Implementation present in source. Target build and device
-acceptance remain open. M0 covers the ESP32-S3, boot diagnostics, SH1106 text
-and debounced BOOT input. Audio, networking and generation are outside M0.
+**Status** — The target build passed. Boot diagnostics, OLED text output and
+debounced BOOT phrase cycling were verified on the device.
 
 | Acceptance criterion | Evidence and state |
 | --- | --- |
-| Local Git repository initialized and ESP-IDF v5.5.1 usable for ESP32-S3 | Git is initialized and `main` was pushed to GitHub. ESP-IDF remains open. `idf.py` was unavailable in the bring-up environment. |
-| Build succeeds for ESP32-S3 with the configured flash and PSRAM | Open. Defaults are present in source. `idf.py build` exited 127 with `command not found` in this environment. |
-| Firmware flashes and reports chip details, nominal flash and PSRAM sizes, and available heap | Open. Diagnostics are present in source. Serial-port inspection found only Bluetooth ports. No flash or device log was captured. |
-| OLED shows readable, correctly aligned wrapped phrases | Host check passed for wrapping, exact line fit, long words, newlines and clipping. The existing temporary C++ smoke-test binary passed on rerun. Panel rendering remains unverified. |
-| BOOT advances one phrase per debounced press and cycles through the list | Open on hardware. Button handling and phrase cycling are present in source. |
+| Local Git repository initialized and ESP-IDF v5.5.1 usable for ESP32-S3 | Git is initialized and `main` was pushed to GitHub. ESP-IDF v5.5.1, the ESP32-S3 toolchain and Python dependencies were activated from a temporary installation. |
+| Build succeeds for ESP32-S3 with the configured flash and PSRAM | Verified. `IDF_COMPONENT_MANAGER=0 idf.py -D COMPONENTS=main build` exited 0 with ESP-IDF v5.5.1 and produced the bootloader, partition table and 222,064-byte app. Flash arguments specify 16 MiB and generated configuration enables octal PSRAM with boot initialization. The build used the project's main component and its dependencies. |
+| Firmware flashes and reports chip details, nominal flash and PSRAM sizes, and available heap | Verified from the user-supplied device boot log. ESP32-S3 rev 0.2, two cores, 16,777,216 bytes flash and 8,388,608 bytes PSRAM. Free 8-bit heap at boot was 387,208 bytes internal and 8,386,308 bytes PSRAM. |
+| OLED shows readable, correctly aligned wrapped phrases | Verified by the user on the 1.30-inch I²C OLED after flashing the updated image and checking the phrase cycle. Host checks passed for wrapping and clipping. The responding I²C address was not reported. |
+| BOOT advances one phrase per debounced press and cycles through the list | Verified by the user. The fourth phrase wraps back to the first, and holding BOOT for one second advances exactly once. |
 
 [README.md](../README.md) contains the commands and device checks used to
 collect evidence.
 
-**Next action** — Install or activate the SDK using the README, run the target
-build, and record its result here. When the board is connected,
-flash the image and capture the log, OLED and BOOT observations. Keep M0
-active until the open checks pass and the user approves advancing.
+## English TTS on ESP32-S3 — verified
+
+**Question** — Can the ESP32-S3 turn the phrase shown on the OLED into an
+intelligible WAV that we can retrieve and open on the Mac?
+
+1. Keep the four existing English phrases. A short BOOT press advances
+   the selection on release. Holding BOOT for about one second starts one
+   render of the currently displayed phrase. Releasing after a hold keeps
+   the selection in place.
+2. Synthesize the phrase offline with one default English voice, using
+   [PicoTTS for ESP-IDF](https://github.com/DiUS/esp-picotts) as the first
+   candidate. Keep the latest completed WAV in RAM using the engine's
+   native sample rate. Report when the render is ready or fails.
+3. Use a small Mac utility to request the completed WAV over USB serial
+   and save it locally. Open it in an audio player and listen for the full
+   displayed phrase. The serial transfer carries the WAV bytes separately
+   from text logs.
+
+**Acceptance** — Select a phrase with a short BOOT press, start one render
+with a long press, and retrieve a WAV that opens on the Mac and contains
+that complete phrase. Voice settings, effects, performance benchmarking
+and playback on the board are deferred.
+
+**Software and build** — The C++ host test passed short presses, holds,
+debounce and timer wraparound. Seven Python tests passed for WAV reception,
+unavailable recordings and stalled transfers. The ESP32-S3 build passed
+with ESP-IDF v5.5.1 and the pinned PicoTTS checkout.
+
+**On-device result** — The user confirmed the render after holding BOOT.
+With the updated UART configuration and downloader, the Mac saved
+`vox-test.wav`. The WAV parser verified 131,072 PCM bytes, mono, 16-bit,
+16 kHz, and 4.096 seconds of audio. The file is a local test artifact.
+
+**Next action** — Choose the next iteration. No voice effects or playback
+work is approved by this result.
 
 ## Future milestones
 
