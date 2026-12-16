@@ -1,0 +1,76 @@
+# VOX-01
+
+VOX-01 is a Eurorack speech synthesis and vocoder project. Start with
+[AGENTS.md](AGENTS.md) for contribution guidance or
+[PLAN.md](docs/PLAN.md) for current scope and verification status.
+
+## Set up ESP-IDF
+
+Use **ESP-IDF v5.5.1** with the ESP32-S3 toolchain. On macOS, install Apple
+Command Line Tools with `xcode-select --install` if needed. Install
+Python 3.9 or newer, CMake and Ninja if missing. The Espressif guide lists Homebrew,
+MacPorts and Linux prerequisites.
+[ESP-IDF v5.5.1 setup guide](https://docs.espressif.com/projects/esp-idf/en/v5.5.1/esp32s3/get-started/linux-macos-setup.html)
+
+```sh
+mkdir -p ~/esp
+git clone --branch v5.5.1 --recursive https://github.com/espressif/esp-idf.git ~/esp/esp-idf-v5.5.1
+(cd ~/esp/esp-idf-v5.5.1 && ./install.sh esp32s3)
+```
+
+## Configure and build
+
+From the VOX-01 directory, run `git init -b main` once if it has no Git
+metadata. Activate the SDK in each build shell and confirm the version.
+
+```sh
+. ~/esp/esp-idf-v5.5.1/export.sh
+idf.py --version
+```
+
+Set the target on first setup, then build. For subsequent builds run
+`idf.py build`.
+
+```sh
+idf.py set-target esp32s3
+idf.py build
+```
+
+An existing `sdkconfig` takes precedence over `sdkconfig.defaults`.
+Back up any local settings before rerunning `set-target` to regenerate the
+configuration. Inspect the current build and device results in
+[PLAN.md](docs/PLAN.md#active-milestone--m0-hardware-bring-up).
+
+## Wire, flash and monitor
+
+Check the [bring-up pin assignments](docs/ARCHITECTURE.md#bring-up-pin-assignments)
+before connecting the OLED. Connect the ESP32-S3 with a USB data cable.
+On macOS, use `ls /dev/cu.*` to identify the port that appeared. It can
+belong to native USB Serial/JTAG or a USB-to-UART bridge. UART0 logs use
+115200 baud. Replace the port below and exit the monitor with **Ctrl+]**.
+[Espressif build, flash and monitor guide](https://docs.espressif.com/projects/esp-idf/en/v5.5.1/esp32s3/get-started/linux-macos-setup.html#build-the-project)
+
+```sh
+idf.py -p /dev/cu.YOUR_BOARD_PORT flash monitor
+```
+
+Leave BOOT released for a normal reset. If automatic flashing fails, hold
+BOOT, tap EN/RESET, release BOOT, then retry flashing.
+
+## Run the bring-up checks
+
+1. Save the startup log. Look for an ESP32-S3 with two cores, flash and
+   PSRAM matching the [module capacity](docs/ARCHITECTURE.md#hardware-baseline),
+   and nonzero available internal and PSRAM heap. If PSRAM initialization
+   fails, check the module marking and octal settings in `sdkconfig`.
+2. Verify the OLED shows `VOX-01` and a readable multiline phrase. Check
+   orientation, left edge and word breaks. If blank, read the probe error
+   in the serial log, check the wiring and address, and reset after fixing it.
+3. Press and release BOOT through a full cycle. The OLED and serial log
+   should advance in sync and wrap to the first phrase. Hold BOOT for a
+   second and confirm it advances only once. Release it before trying
+   another press.
+
+Record observed results in [PLAN.md](docs/PLAN.md). The instructions follow
+the pinned ESP-IDF guide and the project's configuration. A successful local
+target build or hardware run requires the evidence recorded there.
