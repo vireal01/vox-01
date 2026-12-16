@@ -32,20 +32,29 @@ prefixed base64 lines separately from console logs. The future
 ### Optional on-device text generation
 
 [The TinyStories generator](../main/text/tinystories.cpp) runs the pinned
-`stories260K` FP32 checkpoint with its 512-entry vocabulary, a 32-token
-context and a fixed English prefix. The model was trained to continue
-children's stories, so this experiment checks the pipeline and
-resource budget before evaluating musical prompts. The generated phrase
-uses the OLED's printable characters and fits in 60 bytes. The application
-uses one selected phrase for both display and PicoTTS. Failed generation
-falls back to the built-in phrases.
+`stories260K` FP32 checkpoint with its 512-entry vocabulary, a 128-token
+context and a fixed English opening. It retains the tokens of the displayed
+sentences in RAM. TinyStories replays the recent story as input
+when preparing a new sentence. The window reserves up to 32 tokens for the
+next sentence and evicts whole old sentences when needed. Reset clears
+the story. The model was trained to continue children's stories.
+
+Each new sentence uses the OLED's printable characters and fits in 60
+bytes. The application preview and PicoTTS use the same sentence. A
+failed generation preserves the story and selects a built-in phrase.
+
+Starting a render asks a separate FreeRTOS task to prepare one continuation.
+The main task sends the visible sentence to PicoTTS and retains its WAV
+until a new render succeeds. The task publishes the continuation through
+a one-item queue. A short BOOT press takes that result, waiting if needed.
+When no result was requested, a short press generates one directly.
+Repeated renders of the same selection share the pending continuation.
 
 The optional build embeds the checkpoint and tokenizer in application
 flash. Each generation copies the weights to aligned PSRAM and allocates
-the inference workspace there. Both allocations are released before TTS.
-The app task yields between tokens and starts generation outside a WAV
-download. The serial measurements include these yields and prompt
-processing. The flash layout and WAV transport use the existing design.
+the inference workspace there. Both allocations are released after each
+generation. The inference task yields between tokens. The serial
+measurements include these yields and prompt processing. The flash layout and WAV transport use the existing design.
 
 The [TinyStories model card](https://huggingface.co/karpathy/tinyllamas)
 lists MIT for the checkpoint. The inference implementation adapts the

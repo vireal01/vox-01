@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cassert>
 #include <cstdint>
 #include <fstream>
@@ -9,6 +10,25 @@
 #include <vector>
 
 #include "text/tinystories.hpp"
+
+namespace {
+
+void check_result(const tinystories::Generation& generated)
+{
+    assert(generated.context <= tinystories::kContext - tinystories::kMaxTurnTokens);
+    assert(generated.steps == generated.context - 1 + generated.sampled);
+    assert(generated.sampled > 0 && generated.sampled <= tinystories::kMaxTurnTokens);
+    assert(generated.phrase.back() == '\0');
+    const std::string phrase(generated.phrase.data());
+    assert(!phrase.empty());
+    assert(phrase.front() >= 'A' && phrase.front() <= 'Z');
+    assert(phrase.find_first_not_of(
+               " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-,.!?") ==
+           std::string::npos);
+    assert(phrase.ends_with('.') || phrase.ends_with('?') || phrase.ends_with('!'));
+}
+
+}  // namespace
 
 int main(int argc, char** argv)
 {
@@ -28,27 +48,46 @@ int main(int argc, char** argv)
     auto model = std::make_unique<tinystories::Model>();
     assert(!model->load(std::span(weights).first(7), vocabulary));
     assert(!model->load(weights, std::string_view(vocabulary).substr(0, vocabulary.size() - 1)));
-    assert(!model->generate(1).phrase.front());
+    tinystories::Story invalid;
+    assert(!model->generate(invalid, 1).phrase.front());
     assert(model->load(weights, vocabulary));
 
     std::set<std::string> phrases;
     for (std::uint32_t seed = 0; seed < 32; ++seed) {
-        const auto generated = model->generate(seed * 100'003u);
-        assert(generated.steps > 5 && generated.steps <= 32);
-        assert(generated.sampled == generated.steps - 5);
-        assert(generated.phrase.back() == '\0');
+        tinystories::Story fresh;
+        const auto generated = model->generate(fresh, seed * 100'003u);
+        check_result(generated);
+        assert(generated.context == 6 && generated.dropped == 0);
         const std::string phrase(generated.phrase.data());
         assert(phrase.starts_with("The little bird"));
-        assert(phrase.find_first_not_of(
-                   " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-,.!?") ==
-               std::string::npos);
-        assert(phrase.ends_with('.') || phrase.ends_with('?') || phrase.ends_with('!'));
         phrases.insert(phrase);
     }
     assert(phrases.size() >= 4);
-    const auto first = model->generate(2026);
-    model->generate(37);
-    assert(first.phrase == model->generate(2026).phrase);
-    std::cout << phrases.size() << " distinct phrases from 32 seeds; example: "
-              << first.phrase.data() << '\n';
+
+    tinystories::Story story;
+    const auto first = model->generate(story, 2026);
+    auto copied = story;
+    const auto second = model->generate(story, 37);
+    check_result(second);
+    assert(second.context > first.context);
+    assert(second.phrase != first.phrase);
+    // Reinitializing inference leaves the independent token history usable.
+    assert(model->load(weights, vocabulary));
+    assert(second.phrase == model->generate(copied, 37).phrase);
+    std::cout << first.phrase.data() << ' ' << second.phrase.data() << '\n';
+
+    bool evicted = false;
+    unsigned longest = 0;
+    for (std::uint32_t turn = 0; turn < 24; ++turn) {
+        const auto next = model->generate(story, turn * 1664525u);
+        check_result(next);
+        evicted |= next.dropped > 0;
+        longest = std::max(longest, next.steps);
+    }
+    assert(evicted);
+    assert(longest >= 100);
+    auto reset = tinystories::Story{};
+    assert(first.phrase == model->generate(reset, 2026).phrase);
+    std::cout << phrases.size() << " distinct openings; story evicted old sentences at "
+              << longest << " maximum forward passes\n";
 }

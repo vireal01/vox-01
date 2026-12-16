@@ -93,13 +93,20 @@ python scripts/fetch_wav.py --wait /dev/cu.YOUR_BOARD_PORT phrase.wav
 
 ## Try offline text generation
 
-The optional ESP32-S3 build runs TinyStories 260K locally. At startup and
-on short BOOT presses it completes the English prefix `The little bird`.
-Wait for the phrase to appear on the OLED, then hold BOOT for about one
-second to render that phrase and download the WAV as above. The serial log
-reports the seed, setup and inference times, forward passes per second and
-free heap before, during and after generation. During a WAV download,
-finish the transfer before requesting another phrase.
+The optional ESP32-S3 build runs TinyStories 260K locally. It opens a
+story with `The little bird` at boot. Hold BOOT for about one second to
+render the sentence shown on the OLED. During the render, TinyStories
+prepares one continuation in the background. A short BOOT press selects
+the continuation, waiting if it is still being generated. You can also
+advance the story with short presses alone. The WAV download retrieves the
+last rendered sentence, even after the OLED advances. Reset the board to
+start a fresh story.
+
+The model has a 128-token window with up to 32 tokens reserved for the next
+sentence. It drops whole old sentences as needed. The OLED preview still
+fits in 60 characters. The serial log reports the seed, setup and
+inference times, history length and eviction, throughput and free heap.
+Finish a WAV download before requesting another sentence.
 
 From the activated ESP-IDF environment, download the pinned assets into the
 ignored build directory. CMake verifies both hashes when configured.

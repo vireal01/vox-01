@@ -11,19 +11,32 @@ namespace tinystories {
 // Sixty printable characters fit the OLED's six phrase rows when wrapped
 // and leave room below the PicoTTS input limit.
 using Phrase = std::array<char, 61>;
+inline constexpr int kContext = 128;
+inline constexpr int kMaxTurnTokens = 32;
 inline constexpr std::size_t kCheckpointBytes = 1'056'540;
+
+// The session retains only tokens that made it into a displayed sentence.
+class Story {
+    friend class Model;
+
+    std::array<std::uint16_t, kContext> tokens_{};
+    int size_ = 0;
+};
 
 struct Generation {
     Phrase phrase{};
     unsigned steps = 0;
     unsigned sampled = 0;
+    unsigned context = 0;
+    unsigned dropped = 0;
 };
 
 // FP32 inference for the pinned stories260K checkpoint and tok512 vocabulary.
 class Model {
 public:
     bool load(std::span<const float> checkpoint, std::span<const char> tokenizer);
-    Generation generate(std::uint32_t seed, void (*between_tokens)() = nullptr);
+    Generation generate(Story& story, std::uint32_t seed,
+                        void (*between_tokens)() = nullptr);
 
 private:
     static constexpr int kDim = 64;
@@ -34,7 +47,6 @@ private:
     static constexpr int kHead = kDim / kHeads;
     static constexpr int kKvDim = kHead * kKvHeads;
     static constexpr int kVocab = 512;
-    static constexpr int kContext = 32;
 
     const float* embedding_ = nullptr;
     const float* attention_norm_;
@@ -60,7 +72,7 @@ private:
     float attention_[kContext];
 
     void forward(int token, int position);
-    int sample(std::uint32_t& seed) const;
+    int sample(std::uint32_t& seed, bool starts_sentence, bool allow_eos) const;
 };
 
 }  // namespace tinystories

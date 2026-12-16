@@ -10,9 +10,10 @@ namespace {
 
 constexpr int kBos = 1;
 constexpr int kEos = 2;
+constexpr int kPeriod = 426;
 constexpr int kFirstTextToken = 259;  // 3 special tokens and 256 byte tokens.
 // "The little bird", encoded with tok512 and its leading space.
-constexpr int kPrompt[] = {kBos, 291, 376, 268, 315, 418};
+constexpr std::uint16_t kPrompt[] = {291, 376, 268, 315, 418};
 
 float dot(const float* left, const float* right, int count)
 {
@@ -68,6 +69,17 @@ bool displayable(std::string_view piece)
     return !piece.empty() && piece.find_first_not_of(allowed) == std::string_view::npos;
 }
 
+bool ends_sentence(char character)
+{
+    return character == '.' || character == '!' || character == '?';
+}
+
+bool starts_sentence_piece(std::string_view piece)
+{
+    return piece.size() > 1 && piece.front() == ' ' &&
+           piece[1] >= 'A' && piece[1] <= 'Z';
+}
+
 }  // namespace
 
 bool tinystories::Model::load(std::span<const float> checkpoint, std::span<const char> tokenizer)
@@ -97,7 +109,7 @@ bool tinystories::Model::load(std::span<const float> checkpoint, std::span<const
         tokenizer = tokenizer.subspan(length);
     }
     if (!tokenizer.empty() || pieces_[291] != " The" || pieces_[376] != " little" ||
-        pieces_[268] != " b" || pieces_[315] != "ir" || pieces_[418] != "d") {
+        pieces_[268] != " b" || pieces_[315] != "ir" || pieces_[418] != "d" || pieces_[kPeriod] != ".") {
         return false;
     }
 
@@ -185,14 +197,17 @@ void tinystories::Model::forward(int token, int position)
     matrix_vector(logits_, normalized_, embedding_, kDim, kVocab);
 }
 
-int tinystories::Model::sample(std::uint32_t& seed) const
+int tinystories::Model::sample(std::uint32_t& seed, bool starts_sentence, bool allow_eos) const
 {
     // Weighted sampling from the eight best printable continuations.
     std::array<int, 8> top;
     top.fill(-1);
-    top.front() = kEos;
+    if (allow_eos) {
+        top.front() = kEos;
+    }
     for (int token = kFirstTextToken; token < kVocab; ++token) {
-        if (!displayable(pieces_[token])) {
+        const auto piece = pieces_[token];
+        if (!displayable(piece) || (starts_sentence && !starts_sentence_piece(piece))) {
             continue;
         }
         auto slot = std::find_if(top.begin(), top.end(), [&](int candidate) {
@@ -218,62 +233,111 @@ int tinystories::Model::sample(std::uint32_t& seed) const
             return top[i];
         }
     }
-    return top.front();
+    return top.front() >= 0 ? top.front() : kEos;
 }
 
-tinystories::Generation tinystories::Model::generate(std::uint32_t seed, void (*between_tokens)())
+tinystories::Generation tinystories::Model::generate(Story& story, std::uint32_t seed,
+                                                    void (*between_tokens)())
 {
     Generation result;
     if (!embedding_) {
         return result;
     }
 
+    // Work on a copy so a failed generation keeps the previous context.
+    Story next = story;
+    const bool opening = next.size_ == 0;
+    if (opening) {
+        next.tokens_[next.size_++] = kBos;
+        std::copy(std::begin(kPrompt), std::end(kPrompt), next.tokens_.begin() + next.size_);
+        next.size_ += std::size(kPrompt);
+    }
+
+    // Keep BOS and evict whole sentences to leave room for the next turn.
+    int first_sentence = 1;
+    while (next.size_ - first_sentence + 1 > kContext - kMaxTurnTokens) {
+        while (!ends_sentence(pieces_[next.tokens_[first_sentence++]].back())) {
+        }
+    }
+    result.dropped = first_sentence - 1;
+    if (result.dropped > 0) {
+        std::move(next.tokens_.begin() + first_sentence, next.tokens_.begin() + next.size_,
+                  next.tokens_.begin() + 1);
+        next.size_ -= result.dropped;
+    }
+    const int context = next.size_;
+    result.context = context;
+
     constexpr std::string_view prompt = "The little bird";
-    std::copy(prompt.begin(), prompt.end(), result.phrase.begin());
-    std::size_t length = prompt.size();
-    int token = kBos;
-    for (int position = 0; position < kContext; ++position) {
-        forward(token, position);
+    const std::size_t opening_length = opening ? prompt.size() : 0;
+    if (opening) {
+        std::copy(prompt.begin(), prompt.end(), result.phrase.begin());
+    }
+    std::size_t length = opening_length;
+    std::array<std::size_t, kMaxTurnTokens> token_ends{};
+    bool complete = false;
+    for (int position = 0; position < context + kMaxTurnTokens - 1; ++position) {
+        forward(next.tokens_[position], position);
         ++result.steps;
         if (between_tokens) {
             between_tokens();
         }
-        if (position + 1 < static_cast<int>(std::size(kPrompt))) {
-            token = kPrompt[position + 1];
+        if (position + 1 < context) {
             continue;
         }
 
-        token = sample(seed);
+        const bool starts_sentence = !opening && next.size_ == context;
+        const int token = sample(seed, starts_sentence, next.size_ > context);
         ++result.sampled;
         if (token == kEos) {
             break;
         }
-        const auto piece = pieces_[token];
-        // Reserve a final period and keep the last displayed word whole.
-        if (length + piece.size() > result.phrase.size() - 2) {
-            if (piece.front() != ' ') {
-                while (length > prompt.size() && result.phrase[length - 1] != ' ') {
+        auto piece = pieces_[token];
+        if (starts_sentence) {
+            piece.remove_prefix(1);  // Keep the separator in history only.
+        }
+        complete = ends_sentence(piece.back());
+        const auto limit = result.phrase.size() - (complete ? 1 : 2);
+        if (length + piece.size() > limit) {
+            // Discard the partial word when the rejected token would extend it.
+            if (piece.front() != ' ' && !ends_sentence(piece.front())) {
+                while (length > opening_length && result.phrase[length - 1] != ' ') {
                     --length;
                 }
             }
+            complete = false;
             break;
         }
         std::copy(piece.begin(), piece.end(), result.phrase.begin() + length);
         length += piece.size();
-        if (piece.back() == '.' || piece.back() == '!' || piece.back() == '?') {
-            return result;
+        token_ends[next.size_ - context] = length;
+        next.tokens_[next.size_++] = token;
+        if (complete) {
+            break;
         }
     }
-    while (length > prompt.size() && (result.phrase[length - 1] == ' ' ||
-                                     result.phrase[length - 1] == ',' ||
-                                     result.phrase[length - 1] == '-')) {
-        --length;
-    }
-    if (length == prompt.size()) {
-        result.phrase[0] = '\0';
-    } else {
+
+    if (!complete) {
+        // Trim both the preview and the retained tokens at the same boundary.
+        // Leave one token slot for the terminator if the turn used its budget.
+        while (next.size_ > context) {
+            const auto end = token_ends[next.size_ - context - 1];
+            const char last = result.phrase[end - 1];
+            if (end <= length && last != ' ' && last != ',' && last != '-' &&
+                next.size_ < context + kMaxTurnTokens) {
+                length = end;
+                break;
+            }
+            --next.size_;
+        }
+        if (next.size_ == context) {
+            result.phrase[0] = '\0';
+            return result;
+        }
         result.phrase[length++] = '.';
-        result.phrase[length] = '\0';
+        next.tokens_[next.size_++] = kPeriod;
     }
+    result.phrase[length] = '\0';
+    story = next;
     return result;
 }

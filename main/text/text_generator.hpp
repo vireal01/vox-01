@@ -13,4 +13,8 @@ std::span<const char* const> sample_phrases();
 bool llm_enabled();
 tinystories::Phrase generate_phrase();
 
+// Prepare one continuation while the selected phrase is rendered. The
+// next call to generate_phrase consumes the result, waiting if needed.
+void prefetch_phrase();
+
 }  // namespace text_generator
