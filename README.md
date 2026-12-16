@@ -1,8 +1,61 @@
 # VOX-01
 
-VOX-01 is a Eurorack speech synthesis and vocoder project. Start with
-[AGENTS.md](AGENTS.md) for contribution guidance or
-[PLAN.md](docs/PLAN.md) for current scope and verification status.
+VOX-01 is a standalone generative speech instrument **designed for Eurorack**.
+The idea is to turn short, evocative phrases into playable musical material,
+with local text generation, speech synthesis, and eventually vocoder processing.
+
+In the intended workflow, the musician chooses a topic and a direction
+(Sensation, Memory, or Question), previews the next phrase on the OLED, and
+triggers its playback. A prepared-phrase queue
+keeps generation and synthesis off the trigger-to-sound path. The planned
+panel provides live Speed, Tone and Volume, Repeat and Voice controls, a menu
+encoder, clock/trigger/CV inputs, and an End of Phrase output.
+
+## Panel concept
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/vox-01-panel-concept.jpg" width="300" alt="VOX-01 black Eurorack front-panel concept render with OLED, knobs, encoder, buttons and jacks"></td>
+    <td align="center"><img src="docs/images/vox-01-panel-layout.svg" width="300" alt="Proportional 14 HP faceplate sketch with 34.4 by 24 mm OLED aperture"></td>
+  </tr>
+  <tr>
+    <td align="center">Concept render</td>
+    <td align="center">Preliminary dimensional layout</td>
+  </tr>
+</table>
+
+Proposed **14 HP / 3U** front panel: 70.8 × 128.5 mm, with a
+**34.4 × 24 mm** OLED aperture. The images show the intended panel, not a
+photograph of assembled hardware or a fabrication drawing. Actual component
+mounting dimensions, PCB clearances, and electrical interfaces remain to be
+verified. DEV-01 is a USB-powered, solderable prototype; unimplemented
+Eurorack jacks must remain disconnected.
+
+## How it works
+
+```mermaid
+flowchart TD
+    G["Text source: built-in phrases or optional local TinyStories"] --> T["PicoTTS: offline speech synthesis"]
+    T --> Q["Prepared phrase FIFO: text + PCM in PSRAM"]
+    Q --> O["SH1106 OLED: next ready phrase"]
+    Q --> P["Playback"]
+    B["BOOT trigger"] --> P
+    P --> I["I2S / PCM5102A"]
+    I --> A["Analog line out"]
+    M["Planned: EC11 menu, topic and direction"] -.-> G
+    C["Planned: panel buttons, clock and protected CV"] -.-> P
+    D["Planned: Speed, Tone and vocoder DSP"] -.-> P
+    P -.-> E["Planned: End of Phrase output"]
+```
+
+**Working prototype:** ESP32-S3 (N16R8), SH1106 OLED, PCM5102A line playback,
+offline PicoTTS, a two-entry prepared-phrase FIFO and an optional TinyStories
+text-generation experiment. The panel control system, conditioned Eurorack
+I/O, vocoder, and rack power are planned rather than verified on hardware.
+
+- [Product concept](docs/CONCEPT.md) · [Architecture](docs/ARCHITECTURE.md)
+- [Panel and controls](docs/PANEL-CONTROLS.md) · [BOM](hardware/BOM/README.md) · [KiCad wiring design](hardware/KiCad/README.md)
+- [Implementation plan and verification](docs/PLAN.md) · [Contribution guidance](AGENTS.md)
 
 ## Set up ESP-IDF
 
