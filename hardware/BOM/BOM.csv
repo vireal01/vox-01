@@ -1,0 +1,48 @@
+References,Quantity,Value_or_part,Status,Notes
+J1,1,diymore LEFT header,buy,22-way 2.54 mm socket; verify physical spacing and 5Vin USB path
+J2,1,diymore RIGHT header,buy,22-way 2.54 mm socket; verify physical spacing and 5Vin USB path
+MOD1,1,SH1106,owned,"Existing breakout; logical pads only, verify order/pull-ups"
+MOD2,1,PCM5102A,owned,"Existing breakout; VIN on verified USB rail only if supported; check straps, leave R open; logical pads only"
+SW1,1,TRIGGER,buy,Momentary normally open
+R1 R2 R3 R4 R5 R6 R17 R31 R34 R38 R42 R46 R49,13,10k,buy,
+SW2,1,REPEAT,buy,Momentary normally open
+SW3,1,VOICE,buy,Momentary normally open
+ENC1,1,EC11 + push,owned,Check real EC11 terminal assignment and detents
+R7 R9,2,2.2k,buy,
+R8 R10 R18 R21 R24 R27 R48 R50,8,1k,buy,
+RV1,1,B10k SPEED,buy,Logical pin numbering; check rotation and real terminals
+RV2,1,B10k TONE,buy,Logical pin numbering; check rotation and real terminals
+J3,1,SPEED_CV,buy,Switched/normalled TS jack; NC tip to GND; verify contacts
+R11 R14 R20 R23 R26 R29 R32 R36 R40 R44 R51,11,100k,buy,
+R12 R15,2,24k,buy,
+R13 R16,2,31.6k,buy,
+C1 C2 C8 C9 C10 C11,6,1n,buy,
+D1 D2 D3 D4 D5 D6 D7 D8 D9 D10 D11 D12,12,BAT54H,buy,SOD123F; anode/cathode by name
+J4,1,TONE_CV,buy,Switched/normalled TS jack; NC tip to GND; verify contacts
+U1,1,TLV9004,buy,"SOIC-14 D package, adapter"
+U3,1,TMUX1574PW,buy,"TSSOP-16 PW, adapter"
+R19 R22 R25 R28,4,220R,buy,
+C3 C4 C5 C6 C7 C12 C13 C14 C15 C16,10,100n,buy,
+U2,1,TLV1704,buy,"TSSOP-14 PW package, adapter"
+R30,1,45.3k,buy,
+J5,1,TRIGGER_IN,buy,TS jack; verify actual contacts by continuity
+R33 R37 R41 R45,4,33k,buy,
+R35 R39 R43 R47,4,2.2M,buy,
+J6,1,CLOCK_IN,buy,TS jack; verify actual contacts by continuity
+J7,1,RESET_IN,buy,TS jack; verify actual contacts by continuity
+J8,1,VOICE_IN,buy,TS jack; verify actual contacts by continuity
+RV3,1,A10k Volume,buy,Logical pin numbering; check rotation and real terminals
+J9,1,AUDIO_OUT,buy,TS jack; verify actual contacts by continuity
+U4,1,SN74LVC1T45DBV,buy,"SOT23-6, adapter; verified single USB supply only"
+J10,1,EOP_OUT,buy,TS jack; verify actual contacts by continuity
+C17,1,4.7u,buy,
+U0,1,ESP32-S3-WROOM-1-N16R8 diymore,owned,Existing dev board; mounts in J1/J2
+optional,2,4.7k 1%,conditional,Only if OLED lacks 3.3V pullups
+mechanical,1,Solderable perfboard,buy,Choose after panel and connector measurements
+mechanical,1,Panel / standoffs / insulated wire / heatshrink / knobs x4,buy,Choose based on actual parts; include strain relief
+adapter,1,SOIC-14 to 2.54 mm,buy,U1
+adapter,1,TSSOP-14 to 2.54 mm,buy,U2
+adapter,1,TSSOP-16 to 2.54 mm,buy,U3
+adapter,1,SOT23-6 to 2.54 mm,buy,U4
+adapters,12,SOD123F to 2.54 mm,as needed,"D1–D12, if through-hole mounting required"
+connectors,1,Removable headers/harness kit,buy,"OLED, DAC, front panel; select after measuring"

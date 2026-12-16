@@ -3,3 +3,10 @@
 /sdkconfig.old
 /tasks/
 /.DS_Store
+
+# KiCad local state and generated outputs
+/hardware/KiCad/*.kicad_prl
+/hardware/KiCad/*-backups/
+/hardware/KiCad/~*.lck
+/hardware/KiCad/fp-info-cache
+/hardware/KiCad/*.rpt

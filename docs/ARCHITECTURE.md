@@ -83,8 +83,13 @@ The component pages describe the physical connectors and wiring.
 [board.hpp](../main/board/board.hpp) defines the firmware GPIO assignments.
 
 Eurorack trigger and CV need input protection and level conversion before
-they reach ESP32 GPIO or ADC. Analog output and rack power are separate
-hardware design work.
+they reach ESP32 GPIO or ADC. The planned USB-powered DEV-01 panel and wiring
+are specified in [PANEL-CONTROLS.md](PANEL-CONTROLS.md), not yet implemented
+in board.hpp. The solderable development assembly, logical KiCad wiring and
+BOM are in [hardware/KiCad](../hardware/KiCad/README.md) and
+[hardware/BOM](../hardware/BOM/README.md). DEV-01 adds passive mono line
+volume and a buffered EOP output; rack power and a production-level audio
+output/protection design remain separate hardware work.
 
 ## Planned system design
 

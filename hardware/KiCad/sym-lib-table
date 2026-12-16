@@ -1,0 +1,1 @@
+(sym_lib_table (version 7) (lib (name "VOX_DEV") (type "KiCad") (uri "${KIPRJMOD}/VOX_DEV.kicad_sym") (options "") (descr "VOX DEV-01 logical wiring symbols; no footprints")))
