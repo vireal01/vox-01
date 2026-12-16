@@ -120,7 +120,7 @@ experiment, set `-D VOX_LLM_ASSETS=` to clear the cached setting.
 ```sh
 mkdir -p build/host
 c++ -std=c++20 -O3 -Wall -Wextra -Werror -I main \
-  tests/tinystories_test.cpp main/tinystories.cpp -o build/host/tinystories_test
+  tests/tinystories_test.cpp main/text/tinystories.cpp -o build/host/tinystories_test
 build/host/tinystories_test build/llm-assets/stories260K.bin build/llm-assets/tok512.bin
 ```
 

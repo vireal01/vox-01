@@ -1,7 +1,7 @@
 #pragma once
 
 #include "driver/gpio.h"
-#include "sh1106.hpp"
+#include "display/sh1106.hpp"
 
 namespace board {
 

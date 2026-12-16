@@ -1,4 +1,4 @@
-#include "boot_button.hpp"
+#include "controls/boot_button.hpp"
 
 #include <cassert>
 #include <limits>
