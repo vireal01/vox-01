@@ -10,6 +10,7 @@ public:
         gpio_num_t sda;
         gpio_num_t scl;
         std::uint16_t address;
+        std::uint16_t alternate_address;
         std::uint32_t clock_hz;
         std::uint8_t column_offset;
     };

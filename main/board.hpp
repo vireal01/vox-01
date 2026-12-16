@@ -10,6 +10,7 @@ inline constexpr Sh1106::Config kOled{
     .sda = GPIO_NUM_8,
     .scl = GPIO_NUM_9,
     .address = 0x3c,
+    .alternate_address = 0x3d,
     .clock_hz = 100'000,
     .column_offset = 2,
 };
