@@ -131,9 +131,59 @@ commands above and the updated TinyStories source path in the README.
 Image sizes were unchanged. The on-device observations above were
 collected before the source move.
 
+**Story replay with a 128-token window** — The same text-generation
+experiment now continues the recent English story on each short BOOT
+press. A reset begins a fresh story. The preview and WAV contain the
+new sentence. The window leaves room for up to 32 new tokens and evicts
+complete old sentences when needed.
+
+- Host — The three C++ tests and eight Python tests passed with the
+  commands above and the TinyStories source path in the README. The
+  TinyStories test found 31 distinct openings and exercised history
+  eviction through 107 forward passes in one turn. It also passed with
+  `-fsanitize=address,undefined -fno-sanitize-recover=all`.
+- Target — Both ESP-IDF builds passed using the commands above. The
+  baseline is 1,873,952 bytes. The story build is 2,949,824 bytes and
+  leaves 195,904 bytes in the app partition.
+- Device — Flashed with the same esptool command and used the USB-UART
+  bridge's BOOT and reset lines. The story reached seven sentences,
+  evicted 16 tokens, rendered the current preview to a 53,676-byte
+  mono PCM16 WAV at 16 kHz, and continued after export. Local Whisper
+  transcribed “The frog was not sad.”, the exact preview. Reset restored
+  a six-token opening context. Generation used 1,257,480 bytes of PSRAM,
+  which returned to the free heap after each turn.
+
+| Story input | Setup | Inference | Total |
+| --- | ---: | ---: | ---: |
+| 6 tokens on reset | 190 ms | 639 ms | 829 ms |
+| 84 tokens before eviction | 190 ms | 4,980 ms | 5,170 ms |
+| 87 tokens retained after eviction | 190 ms | 4,670 ms | 4,860 ms |
+
+**Background text preparation during synthesis** — Rendering the current
+preview requests one continuation in a separate FreeRTOS task. The next
+short BOOT press takes the prefetched result or waits for it. Re-rendering
+the current sentence keeps that one pending result. The latest synthesized
+WAV remains available after the OLED advances.
+
+- Host — The three C++ tests and eight Python WAV tests passed with the
+  commands retained above and the README source path.
+- Target — Both ESP-IDF builds passed with the commands above. Image sizes
+  are 1,873,968 bytes for the baseline and 2,950,576 bytes for TinyStories.
+- Device — Flashed with the esptool command above. The first continuation
+  was ready 1.81 s before TTS completed. A repeat hold rendered the same
+  sentence and queued no additional continuation. A short press then used
+  the prefetched phrase immediately. After the OLED advanced, USB export
+  returned the previous 90,924-byte mono PCM16 WAV (16 kHz, 2.840 s).
+  Local Whisper transcribed the previous preview exactly.
+- Device — On the subsequent render, TTS finished after 4.008 s while the
+  next continuation was still running. A short BOOT press after that
+  render waited 0.39 s for the continuation. Concurrent inference achieved
+  9.80 and 12.12 forward passes/s in the two measured turns.
+
 **Next action** — Check readability on the physical OLED and listen to
-the saved WAV. The serial log, binary WAV check and local transcription
-cover the automated device pass.
+the saved WAV. Evaluate story continuity over several sessions. The
+recorded pass demonstrates history reuse and eviction, with some
+awkward grammar remaining in model output.
 
 ## Future milestones
 

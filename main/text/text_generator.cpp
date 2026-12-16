@@ -11,6 +11,7 @@
 #include "esp_random.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "freertos/task.h"
 
 namespace {
@@ -18,6 +19,13 @@ namespace {
 constexpr char kTag[] = "tinystories";
 constexpr auto kPsram = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
 constexpr auto kInternal = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+tinystories::Story story;
+
+// The app task starts and consumes at most one lookahead request. The
+// generator task owns its result until it is published through this queue.
+TaskHandle_t generator_task = nullptr;
+QueueHandle_t prepared_phrase = nullptr;
+bool prefetch_pending = false;
 
 extern const char kWeightsStart[] asm("_binary_stories260K_bin_start");
 extern const char kWeightsEnd[] asm("_binary_stories260K_bin_end");
@@ -47,7 +55,9 @@ bool text_generator::llm_enabled()
 #endif
 }
 
-tinystories::Phrase text_generator::generate_phrase()
+namespace {
+
+tinystories::Phrase generate_now()
 {
 #ifdef VOX_TINYSTORIES
     const auto checkpoint_size = reinterpret_cast<std::uintptr_t>(kWeightsEnd) -
@@ -82,7 +92,7 @@ tinystories::Phrase text_generator::generate_phrase()
 
     const auto setup = esp_timer_get_time() - started;
     const auto seed = esp_random();
-    const auto generated = model->generate(seed, [] { vTaskDelay(1); });
+    const auto generated = model->generate(story, seed, [] { vTaskDelay(1); });
     const auto elapsed = esp_timer_get_time() - started - setup;
     const auto psram_active = heap_caps_get_free_size(kPsram);
     const auto internal_active = heap_caps_get_free_size(kInternal);
@@ -92,6 +102,8 @@ tinystories::Phrase text_generator::generate_phrase()
              " ms, %u sampled tokens, %u forward passes, %.2f forward passes/s",
              seed, setup / 1000, elapsed / 1000, generated.sampled, generated.steps,
              elapsed > 0 ? 1e6 * generated.steps / elapsed : 0.0);
+    ESP_LOGI(kTag, "Story context %u tokens, dropped %u old tokens",
+             generated.context, generated.dropped);
     ESP_LOGI(kTag, "PSRAM free before/active/after: %zu/%zu/%zu B; internal: %zu/%zu/%zu B",
              psram_before, psram_active, heap_caps_get_free_size(kPsram),
              internal_before, internal_active, heap_caps_get_free_size(kInternal));
@@ -102,4 +114,65 @@ tinystories::Phrase text_generator::generate_phrase()
 #else
     return {};
 #endif
+}
+
+#ifdef VOX_TINYSTORIES
+void generate_in_background(void*)
+{
+    for (;;) {
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        const auto next = generate_now();
+        ESP_LOGI(kTag, "Next phrase preparation finished");
+        xQueueOverwrite(prepared_phrase, &next);
+    }
+}
+#endif
+
+}  // namespace
+
+void text_generator::prefetch_phrase()
+{
+#ifdef VOX_TINYSTORIES
+    if (prefetch_pending) {
+        return;
+    }
+    if (!generator_task) {
+        prepared_phrase = xQueueCreate(1, sizeof(tinystories::Phrase));
+        if (!prepared_phrase) {
+            ESP_LOGW(kTag, "Cannot allocate the next-phrase queue");
+            return;
+        }
+
+        constexpr std::uint32_t stack_bytes = 6144;
+        if (xTaskCreate(generate_in_background, "vox_text", stack_bytes, nullptr,
+                        tskIDLE_PRIORITY + 1, &generator_task) != pdPASS) {
+            vQueueDelete(prepared_phrase);
+            prepared_phrase = nullptr;
+            ESP_LOGW(kTag, "Cannot start the next-phrase task");
+            return;
+        }
+    }
+
+    prefetch_pending = true;
+    ESP_LOGI(kTag, "Next phrase queued for background generation");
+    xTaskNotifyGive(generator_task);
+#endif
+}
+
+tinystories::Phrase text_generator::generate_phrase()
+{
+#ifdef VOX_TINYSTORIES
+    if (prefetch_pending) {
+        tinystories::Phrase next;
+        if (xQueueReceive(prepared_phrase, &next, 0) == pdPASS) {
+            ESP_LOGI(kTag, "Using prefetched phrase");
+        } else {
+            ESP_LOGI(kTag, "Waiting for the next phrase");
+            xQueueReceive(prepared_phrase, &next, portMAX_DELAY);
+        }
+        prefetch_pending = false;
+        return next;
+    }
+#endif
+    return generate_now();
 }

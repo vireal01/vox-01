@@ -135,6 +135,7 @@ extern "C" void app_main()
             if (wav_serial::download_in_progress()) {
                 ESP_LOGI(kTag, "Finish downloading the current WAV before rendering again");
             } else {
+                text_generator::prefetch_phrase();
                 const auto started = esp_timer_get_time();
                 err = speech::synthesize(selected, latest_audio);
                 ESP_LOGI(kTag, "TTS: %" PRId64 " ms, PSRAM free %zu B",
