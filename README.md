@@ -91,6 +91,14 @@ is open.
 python scripts/fetch_wav.py --wait /dev/cu.YOUR_BOARD_PORT phrase.wav
 ```
 
+## Play the rendered phrase through PCM5102A
+
+Connect the DAC to the [reserved GPIOs](components/pcm5102a.md#vox-01-wiring)
+and use the DAC jack with your line input. Hold BOOT for about one second.
+After PicoTTS renders the OLED phrase, it plays through the DAC. The OLED
+shows `PLAYING` and then `WAV READY`. Use the same WAV download command
+above to save that render.
+
 ## Try offline text generation
 
 The optional ESP32-S3 build runs TinyStories 260K locally. It opens a

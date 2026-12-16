@@ -15,7 +15,7 @@ under `main/` runs in the FreeRTOS main task.
 | [`main/controls/`](../main/controls) | BOOT debounce and press duration. |
 | [`main/display/`](../main/display) | SH1106 I²C driver, bitmap font and text layout. |
 | [`main/text/`](../main/text) | Built-in phrases and optional TinyStories inference. |
-| [`main/audio/`](../main/audio) | PicoTTS synthesis and its borrowed mono PCM16 view. |
+| [`main/audio/`](../main/audio) | PicoTTS synthesis, borrowed mono PCM16 and PCM5102A I²S playback. |
 | [`main/transport/`](../main/transport) | WAV formatting and debug export over UART0. |
 
 Build configuration lives in [`sdkconfig.defaults`](../sdkconfig.defaults).
@@ -26,8 +26,10 @@ with internal heap reserved for peripheral needs. The synthesizer keeps
 the last complete PCM buffer in PSRAM and retains it if a subsequent
 render fails. The application keeps that buffer stable during WAV export.
 The Mac utility requests the export with a serial command and decodes
-prefixed base64 lines separately from console logs. The future
-`AudioPlayer` will consume prepared PCM through I²S/DMA to the PCM5102A.
+prefixed base64 lines separately from console logs. After synthesis,
+the app plays the same PCM view through the PCM5102A over I²S/DMA. It
+keeps the view stable until playback and any subsequent WAV export have
+finished.
 
 ### Optional on-device text generation
 
@@ -65,31 +67,16 @@ under the included [MIT license](../main/text/llama2c-LICENSE).
 
 | Item | Design |
 | --- | --- |
-| ESP32-S3 N16R8 | Nominal 16 MiB Quad SPI flash and 8 MiB octal PSRAM. |
-| SH1106 OLED | 128×64 I²C breakout. The driver probes `0x3c` first and tries `0x3d` if the device does not acknowledge. Transfers use 100 kHz and a two-column RAM offset. |
-| PCM5102A | Planned I²S DAC. |
+| [ESP32-S3 development board](../components/esp32-s3.md) | Main controller and USB console. |
+| [SH1106 OLED](../components/sh1106-oled.md) | I²C display for the selected phrase and status. |
+| [PCM5102A DAC](../components/pcm5102a.md) | I²S-to-line-out module for the rendered phrase. |
 | TL072 | Candidate for the future analog output stage with a suitable dual-rail supply. |
 | TX-6 | Listening and prototype audio test equipment. |
 
 ### Bring-up pin assignments
 
-| Signal | Connection |
-| --- | --- |
-| OLED SDA / SCL | GPIO 8 / GPIO 9 |
-| OLED VCC / GND | 3.3 V if supported by the breakout / common ground |
-| Onboard BOOT | GPIO 0, active low |
-| Future DAC BCLK / WS / DOUT | GPIO 4 / GPIO 5 / GPIO 6, reserved |
-
-GPIO 4–6 and 8–9 are outside the flash and PSRAM interface on the
-ESP32-S3-WROOM-1 N16R8. GPIO 0 is a boot strap. Confirm the specific board's
-pinout and BOOT switch wiring before connecting hardware.
-[Module datasheet](https://documentation.espressif.com/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf)
-· [ESP32-S3 GPIO reference](https://docs.espressif.com/projects/esp-idf/en/v5.5.1/esp32s3/api-reference/peripherals/gpio.html)
-
-Use pull-ups to 3.3 V on SDA and SCL. Check the breakout's voltage, I²C
-address and panel alignment. Some breakouts use `0x3d` or a different
-visible offset within the controller's 132 RAM columns.
-[SH1106 datasheet](https://resource.heltec.cn/download/oled/SH1106_V2.3.pdf)
+The component pages describe the physical connectors and wiring.
+[board.hpp](../main/board/board.hpp) defines the firmware GPIO assignments.
 
 Eurorack trigger and CV need input protection and level conversion before
 they reach ESP32 GPIO or ADC. Analog output and rack power are separate

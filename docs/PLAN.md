@@ -185,17 +185,48 @@ the saved WAV. Evaluate story continuity over several sessions. The
 recorded pass demonstrates history reuse and eviction, with some
 awkward grammar remaining in model output.
 
+## PCM5102A local speech playback — verified
+
+**Approved scope** — Play the finished PicoTTS mono PCM buffer through
+PCM5102A using the reserved I²S GPIOs, with USB WAV export for the same
+render. This is the local playback slice of M3. See the [DAC wiring](../components/pcm5102a.md)
+and [playback steps](../README.md#play-the-rendered-phrase-through-pcm5102a).
+
+**Acceptance** — A long BOOT press renders and plays the displayed phrase
+through the DAC. The last render is still downloadable as a WAV.
+Record firmware and hardware evidence separately.
+
+**Host** — The three C++ tests and eight Python tests passed with the
+commands and updated source paths recorded above.
+
+**Target** — Both ESP-IDF v5.5.1 builds passed with the same baseline
+and TinyStories commands above. Images were 1,898,688 and 2,975,296 bytes.
+The TinyStories image leaves 170,432 bytes in the 3 MiB app partition.
+
+**On device** — Flashed the TinyStories image with the esptool command
+recorded above. Two long BOOT signals submitted 33,152 and 43,520 frames
+to I²S at 16 kHz. The driver completed in 2.107 s and 2.724 s
+respectively. The first WAV download contained the same 33,152 PCM
+samples (2.072 s). Local Whisper transcribed “The little birdie was very
+excited.”, matching the OLED preview logged for playback.
+
+**Analog output** — The user confirmed that speech is audible through the
+connected PCM5102A. The automated test independently covered ESP32 DMA
+completion and WAV export.
+
+**Next action** — The remaining embedded playback scope is listed below
+for separate approval.
+
 ## Future milestones
 
 These are proposed scopes. Each needs explicit approval to become active.
-Desktop sound and hardware work can run independently when approved. The
-absent DAC is only a hardware prerequisite starting with embedded playback.
+Desktop sound and hardware work can run independently when approved.
 
 | Milestone | Scope | Acceptance |
 | --- | --- | --- |
 | M1 — Desktop sound | Template generator, local TTS, software vocoder, WAV preview | Render and listen to all three directions. Save dry and wet audio and test deterministic fixtures. |
 | M2 — Integrated preview | Desktop/device text and state exchange, BOOT-triggered desktop playback | Demonstrate without the DAC that the displayed phrase and heard phrase match. |
-| M3 — Embedded playback | PCM5102A, I²S/DMA, WAV upload, PSRAM phrase bank | Play prepared WAV on local trigger. Measure onset latency, retriggers and underruns. |
+| M3 — Remaining embedded playback | WAV upload and PSRAM phrase bank | Play prepared WAV on local trigger. Measure onset latency, retriggers and underruns. |
 | M4 — Musical validation | Topic and direction controls, protected external trigger/CV, prepared bank refill | Test real patches, selection changes, repeated triggers and empty banks. Decide whether to proceed based on listening and measurements. |
 | M5 — Standalone experiments | Embedded templates, TTS, DSP and optional constrained LLM | Compare quality, speed, memory, power and licenses. Migrate capabilities supported by the results. |
 | M6 — Hardware product | Analog stage, rack power, controls, PCB and panel | Verify electrical and mechanical behavior and safe input/output levels. |

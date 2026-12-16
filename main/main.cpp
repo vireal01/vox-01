@@ -11,6 +11,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "audio/dac_playback.hpp"
 #include "audio/speech_synthesizer.hpp"
 #include "text/text_generator.hpp"
 #include "transport/wav_serial.hpp"
@@ -143,6 +144,21 @@ extern "C" void app_main()
                          heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
             }
             if (err == ESP_OK) {
+                if (display_status == ESP_OK) {
+                    frame[0].fill(0);
+                    oled::draw_wrapped(frame, 0, "VOX-01 Playing");
+                    show_frame(display, frame);
+                }
+                const auto playback_started = esp_timer_get_time();
+                ESP_LOGI(kTag, "Playing %zu PCM frames at %" PRIu32 " Hz over I2S",
+                         latest_audio.samples.size(), latest_audio.sample_rate_hz);
+                const esp_err_t playback_status = dac_playback::play(latest_audio);
+                if (playback_status == ESP_OK) {
+                    ESP_LOGI(kTag, "I2S playback complete in %" PRId64 " ms",
+                             (esp_timer_get_time() - playback_started) / 1000);
+                } else {
+                    ESP_LOGW(kTag, "I2S playback failed: %s", esp_err_to_name(playback_status));
+                }
                 ESP_LOGI(kTag, "Phrase %u ready to download", static_cast<unsigned>(phrase_index + 1));
             } else {
                 ESP_LOGW(kTag, "Speech render failed: %s", esp_err_to_name(err));
