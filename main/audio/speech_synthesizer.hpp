@@ -5,9 +5,9 @@
 
 namespace speech {
 
-// Called by the application task. The engine is started on first use.
-// On success, updates audio with samples valid until the next successful
-// synthesis. A failed synthesis leaves the previous result available.
-esp_err_t synthesize(const char* phrase, PcmAudio& audio);
+inline constexpr std::size_t kMaxSamples = 160'000;
+
+// Call from one producer task. On success, audio borrows the caller's storage.
+esp_err_t synthesize(const char* phrase, std::span<std::int16_t> storage, PcmAudio& audio);
 
 }  // namespace speech

@@ -2,9 +2,7 @@
 
 #include <atomic>
 #include <cstring>
-#include <utility>
 
-#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
@@ -14,7 +12,7 @@
 namespace {
 
 constexpr char kTag[] = "speech";
-constexpr std::size_t kMaxSamples = PICOTTS_SAMPLE_FREQ_HZ * 10;
+static_assert(speech::kMaxSamples == PICOTTS_SAMPLE_FREQ_HZ * 10);
 constexpr int kMaxTextBytes = 128;
 constexpr EventBits_t kCaptureDone = 1;
 static_assert(CONFIG_PICOTTS_INPUT_QUEUE_SIZE >= kMaxTextBytes);
@@ -24,10 +22,9 @@ EventGroupHandle_t capture_events = nullptr;
 std::atomic<bool> capturing{false};
 bool engine_ready = false;
 bool engine_failed = false;
-std::int16_t* scratch = nullptr;
-std::int16_t* latest = nullptr;
+std::span<std::int16_t> target;
 
-// The PicoTTS task owns these fields while capturing is set. The application
+// The PicoTTS task owns these fields while capturing is set. The producer
 // task reads the results only after the completion event has been signaled.
 std::size_t captured_samples = 0;
 bool capture_overflow = false;
@@ -37,12 +34,12 @@ void collect_samples(std::int16_t* samples, unsigned count)
     if (!capturing.load(std::memory_order_acquire) || capture_overflow) {
         return;
     }
-    if (count > kMaxSamples - captured_samples) {
+    if (count > target.size() - captured_samples) {
         capture_overflow = true;
         return;
     }
 
-    auto* out = scratch + captured_samples;
+    auto* out = target.data() + captured_samples;
     std::memcpy(out, samples, count * sizeof(*samples));
     captured_samples += count;
 }
@@ -58,21 +55,14 @@ void capture_idle()
 
 }  // namespace
 
-esp_err_t speech::synthesize(const char* phrase, PcmAudio& audio)
+esp_err_t speech::synthesize(const char* phrase, std::span<std::int16_t> storage, PcmAudio& audio)
 {
     const std::size_t text_bytes = std::strlen(phrase) + 1;
-    if (text_bytes > kMaxTextBytes) {
+    if (text_bytes > kMaxTextBytes || storage.empty()) {
         return ESP_ERR_INVALID_SIZE;
     }
     if (engine_failed) {
         return ESP_ERR_INVALID_STATE;
-    }
-    if (!scratch) {
-        scratch = static_cast<std::int16_t*>(
-            heap_caps_malloc(kMaxSamples * sizeof(*scratch), MALLOC_CAP_SPIRAM));
-        if (!scratch) {
-            return ESP_ERR_NO_MEM;
-        }
     }
     if (!engine_ready) {
         capture_events = xEventGroupCreate();
@@ -87,6 +77,7 @@ esp_err_t speech::synthesize(const char* phrase, PcmAudio& audio)
         engine_ready = true;
     }
 
+    target = storage;
     captured_samples = 0;
     capture_overflow = false;
     xEventGroupClearBits(capture_events, kCaptureDone);
@@ -96,8 +87,8 @@ esp_err_t speech::synthesize(const char* phrase, PcmAudio& audio)
                                           pdMS_TO_TICKS(20'000));
     if (!(flags & kCaptureDone)) {
         capturing.store(false, std::memory_order_release);
-        // Keep the scratch buffer alive in case a late engine callback is in flight.
-        // Leave the previous complete recording available for download.
+        // The bank owns storage until reset. A late callback cannot affect
+        // a published phrase because this render will never be queued.
         engine_failed = true;
         ESP_LOGE(kTag, "TTS timed out; reset the board before retrying");
         return ESP_ERR_TIMEOUT;
@@ -106,7 +97,6 @@ esp_err_t speech::synthesize(const char* phrase, PcmAudio& audio)
         return ESP_ERR_INVALID_SIZE;
     }
 
-    std::swap(scratch, latest);
-    audio = {{latest, captured_samples}, PICOTTS_SAMPLE_FREQ_HZ};
+    audio = {storage.first(captured_samples), PICOTTS_SAMPLE_FREQ_HZ};
     return ESP_OK;
 }

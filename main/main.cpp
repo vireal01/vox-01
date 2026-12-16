@@ -11,8 +11,8 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "audio/speech_synthesizer.hpp"
-#include "text/text_generator.hpp"
+#include "audio/dac_playback.hpp"
+#include "audio/phrase_bank.hpp"
 #include "transport/wav_serial.hpp"
 
 namespace {
@@ -47,14 +47,16 @@ void log_boot_diagnostics()
     ESP_LOGI(kTag, "Detected PSRAM: %zu bytes", psram_size);
 }
 
-void draw_phrase(oled::Frame& frame, std::size_t index, const char* phrase)
+void draw_preview(oled::Frame& frame, const phrase_bank::PreparedPhrase* phrase)
 {
-    for (auto& page : frame) {
-        page.fill(0);
-    }
+    frame = {};
     oled::draw_wrapped(frame, 0, "VOX-01");
-    oled::draw_wrapped(frame, 2, phrase);
-    ESP_LOGI(kTag, "Phrase %u: %s", static_cast<unsigned>(index + 1), phrase);
+    if (phrase) {
+        oled::draw_wrapped(frame, 2, phrase->text.data());
+        ESP_LOGI(kTag, "Preview %" PRIu32 ": %s", phrase->id, phrase->text.data());
+    } else {
+        oled::draw_wrapped(frame, 2, "Preparing speech");
+    }
 }
 
 void show_frame(Sh1106& display, const oled::Frame& frame)
@@ -89,13 +91,23 @@ extern "C" void app_main()
     button_config.pull_up_en = GPIO_PULLUP_ENABLE;
     ESP_ERROR_CHECK(gpio_config(&button_config));
 
-    const auto phrases = text_generator::sample_phrases();
-    std::size_t phrase_index = 0;
-    auto generated = text_generator::generate_phrase();
-    const char* selected = generated.front() ? generated.data() : phrases[phrase_index];
-    PcmAudio latest_audio;
+    const esp_err_t dac_status = dac_playback::initialize();
+    if (dac_status != ESP_OK) {
+        ESP_LOGW(kTag, "I2S initialization failed: %s", esp_err_to_name(dac_status));
+    }
+    const esp_err_t bank_status = phrase_bank::start();
+    if (bank_status != ESP_OK) {
+        ESP_LOGE(kTag, "Phrase bank unavailable: %s", esp_err_to_name(bank_status));
+    }
+
+    const phrase_bank::PreparedPhrase* latest = nullptr;
+    const phrase_bank::PreparedPhrase* shown = nullptr;
     oled::Frame frame{};
-    draw_phrase(frame, phrase_index, selected);
+    draw_preview(frame, nullptr);
+    if (bank_status != ESP_OK) {
+        frame = {};
+        oled::draw_wrapped(frame, 0, "VOX-01 Bank Error");
+    }
 
     Sh1106 display(board::kOled);
     const esp_err_t display_status = display.initialize(frame);
@@ -107,55 +119,41 @@ extern "C" void app_main()
     BootButton boot(button_pressed(), xTaskGetTickCount(), kDebounceTicks, kHoldTicks);
     for (;;) {
         vTaskDelay(kPollTicks);
-        wav_serial::poll(latest_audio);
-        const bool pressed = button_pressed();
-        switch (boot.update(pressed, xTaskGetTickCount())) {
-        case BootAction::next_phrase:
-            if (text_generator::llm_enabled() && wav_serial::download_in_progress()) {
-                break;
-            }
-            generated = text_generator::generate_phrase();
-            if (!generated.front()) {
-                phrase_index = (phrase_index + 1) % phrases.size();
-            }
-            selected = generated.front() ? generated.data() : phrases[phrase_index];
-            draw_phrase(frame, phrase_index, selected);
+        wav_serial::poll(latest ? latest->audio : PcmAudio{});
+
+        const auto* preview = phrase_bank::preview();
+        if (preview != shown) {
+            shown = preview;
+            draw_preview(frame, shown);
             if (display_status == ESP_OK) {
                 show_frame(display, frame);
             }
-            break;
-        case BootAction::render: {
-            ESP_LOGI(kTag, "Rendering phrase %u", static_cast<unsigned>(phrase_index + 1));
-            if (display_status == ESP_OK) {
-                frame[0].fill(0);
-                oled::draw_wrapped(frame, 0, "VOX-01 Rendering");
-                show_frame(display, frame);
-            }
-            esp_err_t err = ESP_ERR_INVALID_STATE;
-            if (wav_serial::download_in_progress()) {
-                ESP_LOGI(kTag, "Finish downloading the current WAV before rendering again");
-            } else {
-                text_generator::prefetch_phrase();
-                const auto started = esp_timer_get_time();
-                err = speech::synthesize(selected, latest_audio);
-                ESP_LOGI(kTag, "TTS: %" PRId64 " ms, PSRAM free %zu B",
-                         (esp_timer_get_time() - started) / 1000,
-                         heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-            }
-            if (err == ESP_OK) {
-                ESP_LOGI(kTag, "Phrase %u ready to download", static_cast<unsigned>(phrase_index + 1));
-            } else {
-                ESP_LOGW(kTag, "Speech render failed: %s", esp_err_to_name(err));
-            }
-            if (display_status == ESP_OK) {
-                frame[0].fill(0);
-                oled::draw_wrapped(frame, 0, err == ESP_OK ? "VOX-01 WAV Ready" : "VOX-01 TTS Error");
-                show_frame(display, frame);
-            }
-            break;
         }
-        case BootAction::none:
-            break;
+
+        if (boot.update(button_pressed(), xTaskGetTickCount()) == BootAction::none) {
+            continue;
+        }
+        if (wav_serial::download_in_progress()) {
+            ESP_LOGI(kTag, "Finish downloading the current WAV before playing again");
+            continue;
+        }
+
+        const auto* next = phrase_bank::take_next();
+        if (!next) {
+            ESP_LOGI(kTag, "No prepared phrase yet");
+            continue;
+        }
+
+        latest = next;
+        const auto started = esp_timer_get_time();
+        ESP_LOGI(kTag, "Playing phrase %" PRIu32 " (%zu frames): %s",
+                 latest->id, latest->audio.samples.size(), latest->text.data());
+        const esp_err_t playback_status = dac_playback::play(latest->audio);
+        if (playback_status == ESP_OK) {
+            ESP_LOGI(kTag, "I2S playback complete in %" PRId64 " ms",
+                     (esp_timer_get_time() - started) / 1000);
+        } else {
+            ESP_LOGW(kTag, "I2S playback failed: %s", esp_err_to_name(playback_status));
         }
     }
 }
