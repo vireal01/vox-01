@@ -11,7 +11,6 @@
 #include "esp_random.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
-#include "freertos/queue.h"
 #include "freertos/task.h"
 
 namespace {
@@ -20,12 +19,6 @@ constexpr char kTag[] = "tinystories";
 constexpr auto kPsram = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
 constexpr auto kInternal = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
 tinystories::Story story;
-
-// The app task starts and consumes at most one lookahead request. The
-// generator task owns its result until it is published through this queue.
-TaskHandle_t generator_task = nullptr;
-QueueHandle_t prepared_phrase = nullptr;
-bool prefetch_pending = false;
 
 extern const char kWeightsStart[] asm("_binary_stories260K_bin_start");
 extern const char kWeightsEnd[] asm("_binary_stories260K_bin_end");
@@ -46,18 +39,7 @@ std::span<const char* const> text_generator::sample_phrases()
     return phrases;
 }
 
-bool text_generator::llm_enabled()
-{
-#ifdef VOX_TINYSTORIES
-    return true;
-#else
-    return false;
-#endif
-}
-
-namespace {
-
-tinystories::Phrase generate_now()
+tinystories::Phrase text_generator::generate_phrase()
 {
 #ifdef VOX_TINYSTORIES
     const auto checkpoint_size = reinterpret_cast<std::uintptr_t>(kWeightsEnd) -
@@ -114,65 +96,4 @@ tinystories::Phrase generate_now()
 #else
     return {};
 #endif
-}
-
-#ifdef VOX_TINYSTORIES
-void generate_in_background(void*)
-{
-    for (;;) {
-        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-        const auto next = generate_now();
-        ESP_LOGI(kTag, "Next phrase preparation finished");
-        xQueueOverwrite(prepared_phrase, &next);
-    }
-}
-#endif
-
-}  // namespace
-
-void text_generator::prefetch_phrase()
-{
-#ifdef VOX_TINYSTORIES
-    if (prefetch_pending) {
-        return;
-    }
-    if (!generator_task) {
-        prepared_phrase = xQueueCreate(1, sizeof(tinystories::Phrase));
-        if (!prepared_phrase) {
-            ESP_LOGW(kTag, "Cannot allocate the next-phrase queue");
-            return;
-        }
-
-        constexpr std::uint32_t stack_bytes = 6144;
-        if (xTaskCreate(generate_in_background, "vox_text", stack_bytes, nullptr,
-                        tskIDLE_PRIORITY + 1, &generator_task) != pdPASS) {
-            vQueueDelete(prepared_phrase);
-            prepared_phrase = nullptr;
-            ESP_LOGW(kTag, "Cannot start the next-phrase task");
-            return;
-        }
-    }
-
-    prefetch_pending = true;
-    ESP_LOGI(kTag, "Next phrase queued for background generation");
-    xTaskNotifyGive(generator_task);
-#endif
-}
-
-tinystories::Phrase text_generator::generate_phrase()
-{
-#ifdef VOX_TINYSTORIES
-    if (prefetch_pending) {
-        tinystories::Phrase next;
-        if (xQueueReceive(prepared_phrase, &next, 0) == pdPASS) {
-            ESP_LOGI(kTag, "Using prefetched phrase");
-        } else {
-            ESP_LOGI(kTag, "Waiting for the next phrase");
-            xQueueReceive(prepared_phrase, &next, portMAX_DELAY);
-        }
-        prefetch_pending = false;
-        return next;
-    }
-#endif
-    return generate_now();
 }

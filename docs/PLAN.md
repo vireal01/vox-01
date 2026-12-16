@@ -214,8 +214,37 @@ excited.”, matching the OLED preview logged for playback.
 connected PCM5102A. The automated test independently covered ESP32 DMA
 completion and WAV export.
 
-**Next action** — The remaining embedded playback scope is listed below
-for separate approval.
+## Two-entry prepared phrase FIFO — device verified
+
+**Approved scope** — Prepare up to two text/PCM pairs at boot. BOOT plays
+the oldest ready pair and immediately requests a replacement while the
+current audio plays. Empty triggers are skipped. Keep the most recent
+playback available for the existing WAV export.
+
+**Host** — The three C++ tests and eight Python tests passed with the
+commands and updated source paths recorded above.
+
+**Target** — Both ESP-IDF v5.5.1 builds passed with the baseline and
+TinyStories commands above. Image sizes were 1,899,440 and 2,975,328 bytes.
+
+**On device** — Flashed the experimental build with the esptool command
+above. The PCM pool reserved 960,000 bytes across three 10-second
+slots. During the measured refill, 5,044,764 bytes of PSRAM remained free
+while inference was active.
+
+- An early BOOT press with an empty queue was skipped. The first pair
+  took 4.394 s to prepare and the second took another 4.507 s.
+- BOOT played phrases 1, 2 and 3 in order. Preparation of phrase 3 began
+  at the same logged tick as playback of phrase 1. Phrase 4 also became
+  ready before the third trigger.
+- The USB download after the second playback contained its 28,416 PCM
+  frames (1.776 s). Local Whisper transcribed “She wanted to eat
+  cookies.”, matching the second preview while the queue refilled.
+
+**Next action** — Confirm analog trigger-to-sound latency and retrigger
+behavior with the new FIFO. The automated test covered the I²S/DMA
+path and playback order.
+
 
 ## Future milestones
 
@@ -226,7 +255,7 @@ Desktop sound and hardware work can run independently when approved.
 | --- | --- | --- |
 | M1 — Desktop sound | Template generator, local TTS, software vocoder, WAV preview | Render and listen to all three directions. Save dry and wet audio and test deterministic fixtures. |
 | M2 — Integrated preview | Desktop/device text and state exchange, BOOT-triggered desktop playback | Demonstrate without the DAC that the displayed phrase and heard phrase match. |
-| M3 — Remaining embedded playback | WAV upload and PSRAM phrase bank | Play prepared WAV on local trigger. Measure onset latency, retriggers and underruns. |
+| M3 — Remaining embedded playback | WAV upload and playback timing measurements | Play uploaded WAV on local trigger. Measure onset latency, retriggers and underruns. |
 | M4 — Musical validation | Topic and direction controls, protected external trigger/CV, prepared bank refill | Test real patches, selection changes, repeated triggers and empty banks. Decide whether to proceed based on listening and measurements. |
 | M5 — Standalone experiments | Embedded templates, TTS, DSP and optional constrained LLM | Compare quality, speed, memory, power and licenses. Migrate capabilities supported by the results. |
 | M6 — Hardware product | Analog stage, rack power, controls, PCB and panel | Verify electrical and mechanical behavior and safe input/output levels. |

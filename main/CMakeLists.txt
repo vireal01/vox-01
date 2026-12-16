@@ -20,7 +20,7 @@ endif()
 
 idf_component_register(
     SRCS "main.cpp" "display/oled_text.cpp" "display/sh1106.cpp" "text/text_generator.cpp"
-         "audio/speech_synthesizer.cpp" "audio/dac_playback.cpp" "transport/wav_serial.cpp" ${llm_sources}
+         "audio/speech_synthesizer.cpp" "audio/dac_playback.cpp" "audio/phrase_bank.cpp" "transport/wav_serial.cpp" ${llm_sources}
     PRIV_INCLUDE_DIRS "."
     EMBED_FILES ${llm_assets}
     PRIV_REQUIRES esp_driver_gpio esp_driver_i2c esp_driver_i2s esp_hw_support esp_psram

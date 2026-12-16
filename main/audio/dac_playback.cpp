@@ -69,16 +69,19 @@ esp_err_t write_block()
 
 }  // namespace
 
+esp_err_t dac_playback::initialize()
+{
+    return output ? ESP_OK : start_output();
+}
+
 esp_err_t dac_playback::play(PcmAudio audio)
 {
     if (audio.sample_rate_hz != kSampleRateHz || audio.samples.empty()) {
         return ESP_ERR_INVALID_ARG;
     }
-    if (!output) {
-        const esp_err_t err = start_output();
-        if (err != ESP_OK) {
-            return err;
-        }
+    const esp_err_t initialized = initialize();
+    if (initialized != ESP_OK) {
+        return initialized;
     }
 
     auto remaining = audio.samples;
