@@ -46,11 +46,14 @@ v5.5.1 and the pinned PicoTTS checkout supplied through
 `IDF_COMPONENT_MANAGER=0 idf.py -D COMPONENTS=main -D EXTRA_COMPONENT_DIRS=<picotts-checkout> build`.
 The app is approximately 1.77 MiB in a 3 MiB factory partition.
 
-**Next action** — Flash the experiment image, select a phrase, hold BOOT,
-download the WAV and listen on the Mac. The board port was visible, but
-a non-writing `esptool flash_id` probe failed to open the serial port with
-`Operation not permitted`. No synthesis or listening test was performed on
-hardware. This iteration leaves the future milestones below in place.
+**On-device result** — The user reported `WAV READY` after holding BOOT.
+The original downloader timed out. The follow-up explicitly configures the
+UART console and adds first-response and transfer-stall diagnostics, plus a
+mode that waits for rendering with the port held open.
+
+**Next action** — Flash the updated image and try downloading after
+`WAV READY` or use `fetch_wav.py --wait`. Confirm that the WAV opens and
+contains the selected phrase. Listening remains open.
 
 ## Future milestones
 

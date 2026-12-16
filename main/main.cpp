@@ -4,6 +4,8 @@
 #include "board.hpp"
 #include "boot_button.hpp"
 #include "driver/uart.h"
+#include "driver/uart_vfs.h"
+#include "esp_check.h"
 #include "esp_chip_info.h"
 #include "esp_flash.h"
 #include "esp_heap_caps.h"
@@ -12,6 +14,7 @@
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "sdkconfig.h"
 #include "speech_wav.hpp"
 
 namespace {
@@ -71,6 +74,26 @@ void show_frame(Sh1106& display, const oled::Frame& frame)
     }
 }
 
+esp_err_t initialize_wav_serial()
+{
+    uart_config_t config{};
+    config.baud_rate = CONFIG_ESP_CONSOLE_UART_BAUDRATE;
+    config.data_bits = UART_DATA_8_BITS;
+    config.parity = UART_PARITY_DISABLE;
+    config.stop_bits = UART_STOP_BITS_1;
+    config.flow_ctrl = UART_HW_FLOWCTRL_DISABLE;
+    config.source_clk = UART_SCLK_XTAL;
+
+    ESP_RETURN_ON_ERROR(uart_param_config(UART_NUM_0, &config), kTag, "Configure WAV UART");
+    ESP_RETURN_ON_ERROR(uart_set_pin(UART_NUM_0, board::kConsoleTx, board::kConsoleRx,
+                                     UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE),
+                        kTag, "Route WAV UART");
+    ESP_RETURN_ON_ERROR(uart_driver_install(UART_NUM_0, 256, 0, 0, nullptr, 0),
+                        kTag, "Install WAV UART driver");
+    uart_vfs_dev_use_driver(UART_NUM_0);
+    return ESP_OK;
+}
+
 bool button_pressed()
 {
     return gpio_get_level(board::kBootButton) == 0;
@@ -81,9 +104,12 @@ bool button_pressed()
 extern "C" void app_main()
 {
     log_boot_diagnostics();
-    const esp_err_t uart_status = uart_driver_install(UART_NUM_0, 256, 0, 0, nullptr, 0);
+    const esp_err_t uart_status = initialize_wav_serial();
     if (uart_status != ESP_OK) {
         ESP_LOGW(kTag, "WAV download disabled: %s", esp_err_to_name(uart_status));
+    } else {
+        ESP_LOGI(kTag, "WAV UART ready (TX GPIO %d, RX GPIO %d)",
+                 static_cast<int>(board::kConsoleTx), static_cast<int>(board::kConsoleRx));
     }
 
     gpio_config_t button_config{};

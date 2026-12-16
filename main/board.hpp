@@ -16,6 +16,8 @@ inline constexpr Sh1106::Config kOled{
 };
 
 inline constexpr gpio_num_t kBootButton = GPIO_NUM_0;  // Active low, boot strap.
+inline constexpr gpio_num_t kConsoleTx = GPIO_NUM_43;
+inline constexpr gpio_num_t kConsoleRx = GPIO_NUM_44;
 
 // Reserved for the future I2S DAC. Leave these pins unconfigured.
 inline constexpr gpio_num_t kDacBclk = GPIO_NUM_4;

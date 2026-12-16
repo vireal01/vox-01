@@ -6,6 +6,7 @@ import base64
 import io
 from pathlib import Path
 import struct
+import sys
 import time
 import wave
 
@@ -13,8 +14,16 @@ MAX_WAV_BYTES = 44 + 10 * 16_000 * 2
 PREFIX = b"VOXWAV "
 
 
-def receive_wav(port, timeout=120):
-    deadline = time.monotonic() + timeout
+class NoRecording(ValueError):
+    """The device has not finished a recording yet."""
+
+
+class NoWavResponse(TimeoutError):
+    """The device did not acknowledge a download request."""
+
+
+def receive_wav(port, response_timeout=6, stall_timeout=5, progress=None):
+    deadline = time.monotonic() + response_timeout
     expected = None
     data = bytearray()
 
@@ -24,6 +33,8 @@ def receive_wav(port, timeout=120):
             continue
 
         message = line[len(PREFIX):]
+        if message == b"ERROR NO_RECORDING":
+            raise NoRecording("No WAV on the board yet. Hold BOOT until WAV READY.")
         if message.startswith(b"ERROR "):
             raise ValueError(f"Device: {message[6:].decode('ascii', errors='replace')}")
         if message.startswith(b"BEGIN "):
@@ -32,6 +43,9 @@ def receive_wav(port, timeout=120):
             expected = int(message[6:])
             if not 44 < expected <= MAX_WAV_BYTES:
                 raise ValueError("Invalid WAV length")
+            deadline = time.monotonic() + stall_timeout
+            if progress is not None:
+                progress(expected)
             continue
         if expected is None:
             continue
@@ -40,6 +54,7 @@ def receive_wav(port, timeout=120):
             if not chunk or len(data) + len(chunk) > expected:
                 raise ValueError("Invalid WAV data length")
             data.extend(chunk)
+            deadline = time.monotonic() + stall_timeout
         elif message == b"END":
             if len(data) != expected or data[:4] != b"RIFF":
                 raise ValueError("Incomplete WAV")
@@ -55,13 +70,30 @@ def receive_wav(port, timeout=120):
         else:
             raise ValueError("Unknown WAV response")
 
-    raise TimeoutError("No complete VOX-01 WAV received. Check the port and render a phrase first.")
+    if expected is None:
+        raise NoWavResponse("No reply from VOX-01. Check the port and firmware, or use --wait.")
+    raise TimeoutError(f"WAV transfer stopped at {len(data)}/{expected} bytes.")
+
+
+def request_wav(port, wait=False, progress=None):
+    deadline = time.monotonic() + 45
+    while True:
+        # A leading newline clears any partial command left on the console.
+        port.write(b"\nVOX_GET_WAV\n")
+        port.flush()
+        try:
+            return receive_wav(port, progress=progress)
+        except (NoRecording, NoWavResponse):
+            if not wait or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.75)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("port", help="USB serial port, e.g. /dev/cu.usbmodem123")
     parser.add_argument("output", type=Path, help="Path for a new WAV file")
+    parser.add_argument("--wait", action="store_true", help="Keep the port open while you render")
     args = parser.parse_args()
 
     try:
@@ -78,8 +110,12 @@ def main():
             port.rts = False
             port.open()
             port.reset_input_buffer()
-            port.write(b"VOX_GET_WAV\n")
-            data = receive_wav(port)
+            if args.wait:
+                print("Port open. Hold BOOT until WAV READY.", file=sys.stderr, flush=True)
+            data = request_wav(
+                port, wait=args.wait,
+                progress=lambda size: print(f"Receiving {size} bytes…", file=sys.stderr, flush=True),
+            )
         with args.output.open("xb") as out:
             out.write(data)
     except (OSError, ValueError, EOFError, wave.Error) as err:

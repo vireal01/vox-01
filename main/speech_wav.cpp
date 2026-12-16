@@ -92,6 +92,7 @@ void start_export()
     if (exporting) {
         return;
     }
+    ESP_LOGI(kTag, "WAV download requested");
     if (!latest_bytes) {
         std::puts("VOXWAV ERROR NO_RECORDING");
         std::fflush(stdout);

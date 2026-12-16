@@ -77,8 +77,14 @@ open phrase.wav
 ```
 
 The Python helper uses pyserial, which is available in the ESP-IDF
-environment. The saved file contains the board's dry speech. If the board
-reboots, render the phrase again before downloading.
+environment. The saved file contains the board's dry speech. If opening the
+port clears the recording or you want to open the port before rendering,
+start the utility with `--wait` and hold BOOT once it reports that the port
+is open.
+
+```sh
+python scripts/fetch_wav.py --wait /dev/cu.YOUR_BOARD_PORT phrase.wav
+```
 
 ## Run the bring-up checks
 

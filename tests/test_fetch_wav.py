@@ -1,9 +1,10 @@
 import base64
 import io
 import unittest
+from unittest.mock import patch
 import wave
 
-from scripts.fetch_wav import receive_wav
+from scripts.fetch_wav import receive_wav, request_wav, NoWavResponse
 
 
 def sample_wav():
@@ -30,7 +31,7 @@ class WavTransferTest(unittest.TestCase):
         self.assertEqual(receive_wav(transfer(data)), data)
 
     def test_missing_recording(self):
-        with self.assertRaisesRegex(ValueError, "NO_RECORDING"):
+        with self.assertRaisesRegex(ValueError, "No WAV on the board"):
             receive_wav(io.BytesIO(b"VOXWAV ERROR NO_RECORDING\r\n"))
 
     def test_truncated_payload(self):
@@ -44,5 +45,29 @@ class WavTransferTest(unittest.TestCase):
             receive_wav(transfer(data[:4] + b"\xff\xff\xff\xff" + data[8:]))
 
     def test_timeout_without_response(self):
-        with self.assertRaises(TimeoutError):
-            receive_wav(io.BytesIO(), timeout=0)
+        with self.assertRaisesRegex(NoWavResponse, "No reply"):
+            receive_wav(io.BytesIO(), response_timeout=0)
+
+    def test_timeout_after_begin(self):
+        with self.assertRaisesRegex(TimeoutError, "0/48 bytes"):
+            receive_wav(io.BytesIO(b"VOXWAV BEGIN 48\n"), stall_timeout=0)
+
+    def test_wait_keeps_port_open_until_render(self):
+        sample = sample_wav()
+
+        class TestPort(io.BytesIO):
+            requests = 0
+
+            def write(self, data):
+                self.requests += 1
+                self.seek(0)
+                response = b"VOXWAV ERROR NO_RECORDING\n" if self.requests == 1 else transfer(sample).read()
+                super().write(response)
+                self.truncate()
+                self.seek(0)
+                return len(data)
+
+        port = TestPort()
+        with patch("scripts.fetch_wav.time.sleep"):
+            self.assertEqual(request_wav(port, wait=True), sample)
+        self.assertEqual(port.requests, 2)
