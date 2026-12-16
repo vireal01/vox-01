@@ -246,6 +246,34 @@ behavior with the new FIFO. The automated test covered the I²S/DMA
 path and playback order.
 
 
+## DEV-01 panel and soldered wiring — design only
+
+**Scope** — Owner approved design-document updates for an EC11 encoder,
+Topic/Direction/Randomness menu, analog Volume, mono Audio Out and EOP Out,
+plus a BOM and editable wiring design for a solderable, reworkable prototype.
+See [panel specification](PANEL-CONTROLS.md),
+[BOM](../hardware/BOM/README.md) and [KiCad](../hardware/KiCad/README.md).
+This design work does not advance the active milestone or mark M4/M6 complete;
+new GPIO assignments, bank selection, output events and DSP are not in firmware.
+
+**Design checks** — KiCad CLI 10.0.8 successfully exported an XML netlist;
+all 288 wired pins match the connection table (305 pins total including
+explicit NC). `kicad-cli sch erc --exit-code-violations VOX-01-DEV.kicad_sch`
+reported zero errors/warnings using the local project/symbol library.
+This is a logical wiring check with passive pin models, not electrical or
+fabrication sign-off. Reviewed the PDF export; no footprints/PCB are assigned.
+
+**Target build / on device** — Not run for this documentation-only change;
+no firmware changed. Board revision, USB 5V path and regulator load, ADC
+startup isolation on every reset, protected input levels, EOP and mono
+output levels/volume remain pending measurements.
+
+**Next action for this design** — Confirm physical connector and adapter
+pinouts, assemble the removable modules and input/output stages on solderable
+perfboard, verify power and signal levels without a patch, then implement
+controls and playback acceptance only upon approval of the implementation
+scope. Keep existing hardware/software baseline operational.
+
 ## Future milestones
 
 These are proposed scopes. Each needs explicit approval to become active.
