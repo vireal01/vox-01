@@ -16,7 +16,7 @@ debounced BOOT phrase cycling were verified on the device.
 [README.md](../README.md) contains the commands and device checks used to
 collect evidence.
 
-## Active iteration — English TTS on ESP32-S3
+## English TTS on ESP32-S3 — verified
 
 **Question** — Can the ESP32-S3 turn the phrase shown on the OLED into an
 intelligible WAV that we can retrieve and open on the Mac?
@@ -39,21 +39,18 @@ with a long press, and retrieve a WAV that opens on the Mac and contains
 that complete phrase. Voice settings, effects, performance benchmarking
 and playback on the board are deferred.
 
-**Status** — Implementation present. The C++ host test passed short presses,
-holds, debounce and timer wraparound. Five Python tests passed for WAV reception
-and malformed or missing responses. The ESP32-S3 build passed with ESP-IDF
-v5.5.1 and the pinned PicoTTS checkout supplied through
-`IDF_COMPONENT_MANAGER=0 idf.py -D COMPONENTS=main -D EXTRA_COMPONENT_DIRS=<picotts-checkout> build`.
-The app is approximately 1.77 MiB in a 3 MiB factory partition.
+**Software and build** — The C++ host test passed short presses, holds,
+debounce and timer wraparound. Seven Python tests passed for WAV reception,
+unavailable recordings and stalled transfers. The ESP32-S3 build passed
+with ESP-IDF v5.5.1 and the pinned PicoTTS checkout.
 
-**On-device result** — The user reported `WAV READY` after holding BOOT.
-The original downloader timed out. The follow-up explicitly configures the
-UART console and adds first-response and transfer-stall diagnostics, plus a
-mode that waits for rendering with the port held open.
+**On-device result** — The user confirmed the render after holding BOOT.
+With the updated UART configuration and downloader, the Mac saved
+`vox-test.wav`. The WAV parser verified 131,072 PCM bytes, mono, 16-bit,
+16 kHz, and 4.096 seconds of audio. The file is a local test artifact.
 
-**Next action** — Flash the updated image and try downloading after
-`WAV READY` or use `fetch_wav.py --wait`. Confirm that the WAV opens and
-contains the selected phrase. Listening remains open.
+**Next action** — Choose the next iteration. No voice effects or playback
+work is approved by this result.
 
 ## Future milestones
 
