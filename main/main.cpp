@@ -1,7 +1,7 @@
 #include <cinttypes>
 
-#include "board.hpp"
-#include "boot_button.hpp"
+#include "board/board.hpp"
+#include "controls/boot_button.hpp"
 #include "esp_chip_info.h"
 #include "esp_flash.h"
 #include "esp_heap_caps.h"
@@ -11,9 +11,9 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "speech_synthesizer.hpp"
-#include "text_generator.hpp"
-#include "wav_serial.hpp"
+#include "audio/speech_synthesizer.hpp"
+#include "text/text_generator.hpp"
+#include "transport/wav_serial.hpp"
 
 namespace {
 

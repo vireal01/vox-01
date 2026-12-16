@@ -124,6 +124,13 @@ short BOOT signal generated a third phrase after the download.
 | Short BOOT before TTS | 190 ms | 680 ms | 24.97 | 8,383,524 / 7,251,996 / 8,383,524 B |
 | Short BOOT after TTS and export | 190 ms | 720 ms | 24.97 | 6,941,724 / 5,810,196 / 6,941,724 B |
 
+**Source layout** — Firmware files are grouped by responsibility within
+the existing `main` component. After the move, the three C++ host tests,
+all eight Python WAV tests and both target builds passed using the
+commands above and the updated TinyStories source path in the README.
+Image sizes were unchanged. The on-device observations above were
+collected before the source move.
+
 **Next action** — Check readability on the physical OLED and listen to
 the saved WAV. The serial log, binary WAV check and local transcription
 cover the automated device pass.

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "esp_err.h"
-#include "pcm_audio.hpp"
+#include "audio/pcm_audio.hpp"
 
 namespace wav_serial {
 

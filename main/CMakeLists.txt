@@ -14,13 +14,14 @@ if(VOX_LLM_ASSETS)
     endfunction()
     check_llm_asset(stories260K.bin b0a507e7ad0f626624f17112325e66691f9076d622e1d3274d103d00299f2696)
     check_llm_asset(tok512.bin 037cb335abb25d1fa9e8ecae30ed2a3a8ace9302862ebcdc05d51a6bbb10c312)
-    set(llm_sources "tinystories.cpp")
+    set(llm_sources "text/tinystories.cpp")
     set(llm_assets "${VOX_LLM_ASSETS}/stories260K.bin" "${VOX_LLM_ASSETS}/tok512.bin")
 endif()
 
 idf_component_register(
-    SRCS "main.cpp" "oled_text.cpp" "sh1106.cpp" "text_generator.cpp"
-         "speech_synthesizer.cpp" "wav_serial.cpp" ${llm_sources}
+    SRCS "main.cpp" "display/oled_text.cpp" "display/sh1106.cpp" "text/text_generator.cpp"
+         "audio/speech_synthesizer.cpp" "transport/wav_serial.cpp" ${llm_sources}
+    PRIV_INCLUDE_DIRS "."
     EMBED_FILES ${llm_assets}
     PRIV_REQUIRES esp_driver_gpio esp_driver_i2c esp_hw_support esp_psram
                   esp_system esp_timer spi_flash heap freertos log esp_driver_uart mbedtls picotts vfs
@@ -29,5 +30,5 @@ idf_component_register(
 if(VOX_LLM_ASSETS)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${llm_assets})
     target_compile_definitions(${COMPONENT_LIB} PRIVATE VOX_TINYSTORIES=1)
-    set_source_files_properties("tinystories.cpp" PROPERTIES COMPILE_OPTIONS "-O3")
+    set_source_files_properties("text/tinystories.cpp" PROPERTIES COMPILE_OPTIONS "-O3")
 endif()

@@ -10,14 +10,13 @@ under `main/` runs in the FreeRTOS main task.
 
 | Source | Responsibility |
 | --- | --- |
-| [`main/main.cpp`](../main/main.cpp) | Boot diagnostics, BOOT polling, phrase selection and render status on the OLED. |
-| [`main/boot_button.hpp`](../main/boot_button.hpp) | Debounce and distinguish short presses from holds. |
-| [`main/text_generator.cpp`](../main/text_generator.cpp) | Supplies the four fixed English phrases used by the text generator stub. |
-| [`main/speech_synthesizer.cpp`](../main/speech_synthesizer.cpp) | Synthesizes text with PicoTTS and returns a borrowed [mono PCM16 view](../main/pcm_audio.hpp) with the native sample rate. |
-| [`main/wav_serial.cpp`](../main/wav_serial.cpp) | Wraps PCM in a WAV header during debug download over UART0. |
-| [`main/board.hpp`](../main/board.hpp) | Pin assignments and OLED bus settings. |
-| [`main/sh1106.cpp`](../main/sh1106.cpp) | SH1106 initialization and page writes through the native ESP-IDF I²C master. |
-| [`main/oled_text.cpp`](../main/oled_text.cpp) | Uppercase bitmap font, word wrapping and clipping into a page buffer. |
+| [`main/main.cpp`](../main/main.cpp) | Boot diagnostics, BOOT polling, phrase selection and rendering orchestration. |
+| [`main/board/`](../main/board) | Board pin assignments and OLED bus settings. |
+| [`main/controls/`](../main/controls) | BOOT debounce and press duration. |
+| [`main/display/`](../main/display) | SH1106 I²C driver, bitmap font and text layout. |
+| [`main/text/`](../main/text) | Built-in phrases and optional TinyStories inference. |
+| [`main/audio/`](../main/audio) | PicoTTS synthesis and its borrowed mono PCM16 view. |
+| [`main/transport/`](../main/transport) | WAV formatting and debug export over UART0. |
 
 Build configuration lives in [`sdkconfig.defaults`](../sdkconfig.defaults).
 It targets ESP32-S3 with a 3 MiB factory app partition for the English voice
@@ -32,7 +31,7 @@ prefixed base64 lines separately from console logs. The future
 
 ### Optional on-device text generation
 
-[The TinyStories generator](../main/tinystories.cpp) runs the pinned
+[The TinyStories generator](../main/text/tinystories.cpp) runs the pinned
 `stories260K` FP32 checkpoint with its 512-entry vocabulary, a 32-token
 context and a fixed English prefix. The model was trained to continue
 children's stories, so this experiment checks the pipeline and
@@ -51,7 +50,7 @@ processing. The flash layout and WAV transport use the existing design.
 The [TinyStories model card](https://huggingface.co/karpathy/tinyllamas)
 lists MIT for the checkpoint. The inference implementation adapts the
 [llama2.c reference](https://github.com/karpathy/llama2.c/tree/350e04fe35433e6d2941dce5a1f53308f87058eb)
-under the included [MIT license](../main/llama2c-LICENSE).
+under the included [MIT license](../main/text/llama2c-LICENSE).
 
 ## Hardware baseline
 
@@ -122,7 +121,8 @@ Replace remote phrase preparation with embedded generation, embedded TTS, and/or
 
 ### Growth of the source tree
 
-Keep the M0 layout while the current component boundaries suffice. The
+Keep one ESP-IDF component with feature directories under `main/` while
+its current boundaries suffice. The
 target split is native ESP-IDF firmware and a separate local-first Python
 desktop package. Introduce `firmware/`, its component directories, and
 `desktop/` with its own packaging and tests when the work benefits from

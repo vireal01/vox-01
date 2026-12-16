@@ -4,7 +4,7 @@
 #include <array>
 #include <cstdio>
 
-#include "board.hpp"
+#include "board/board.hpp"
 #include "driver/uart.h"
 #include "driver/uart_vfs.h"
 #include "esp_check.h"

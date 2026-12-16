@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-#include "tinystories.hpp"
+#include "text/tinystories.hpp"
 
 int main(int argc, char** argv)
 {
