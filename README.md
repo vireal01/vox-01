@@ -37,6 +37,8 @@ idf.py build
 ```
 
 An existing `sdkconfig` takes precedence over `sdkconfig.defaults`.
+For a checkout with an existing config, set `CONFIG_ESP_MAIN_TASK_STACK_SIZE=6144`
+to leave stack space for OLED updates and WAV export.
 Back up any local settings before rerunning `set-target` to regenerate the
 configuration. Inspect the current build and device results in
 [PLAN.md](docs/PLAN.md#m0-hardware-bring-up--complete).
@@ -87,6 +89,39 @@ is open.
 
 ```sh
 python scripts/fetch_wav.py --wait /dev/cu.YOUR_BOARD_PORT phrase.wav
+```
+
+## Try offline text generation
+
+The optional ESP32-S3 build runs TinyStories 260K locally. At startup and
+on short BOOT presses it completes the English prefix `The little bird`.
+Wait for the phrase to appear on the OLED, then hold BOOT for about one
+second to render that phrase and download the WAV as above. The serial log
+reports the seed, setup and inference times, forward passes per second and
+free heap before, during and after generation. During a WAV download,
+finish the transfer before requesting another phrase.
+
+From the activated ESP-IDF environment, download the pinned assets into the
+ignored build directory. CMake verifies both hashes when configured.
+
+```sh
+mkdir -p build/llm-assets
+MODEL_URL=https://huggingface.co/karpathy/tinyllamas/resolve/0bd21da7698eaf29a0d7de3992de8a46ef624add/stories260K
+curl -fL "$MODEL_URL/stories260K.bin" -o build/llm-assets/stories260K.bin
+curl -fL "$MODEL_URL/tok512.bin" -o build/llm-assets/tok512.bin
+idf.py -B build/llm -D VOX_LLM_ASSETS="$PWD/build/llm-assets" build
+idf.py -B build/llm -p /dev/cu.YOUR_BOARD_PORT flash monitor
+```
+
+The optional host test uses those same files. The regular build uses the
+built-in phrases. If reusing a CMake build directory configured for the
+experiment, set `-D VOX_LLM_ASSETS=` to clear the cached setting.
+
+```sh
+mkdir -p build/host
+c++ -std=c++20 -O3 -Wall -Wextra -Werror -I main \
+  tests/tinystories_test.cpp main/tinystories.cpp -o build/host/tinystories_test
+build/host/tinystories_test build/llm-assets/stories260K.bin build/llm-assets/tok512.bin
 ```
 
 ## Run the bring-up checks
