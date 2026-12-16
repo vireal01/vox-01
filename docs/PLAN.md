@@ -8,7 +8,7 @@ and debounced BOOT input. Audio, networking and generation are outside M0.
 
 | Acceptance criterion | Evidence and state |
 | --- | --- |
-| Local Git repository initialized and ESP-IDF v5.5.1 usable for ESP32-S3 | Open. Earlier initialization was denied for `.git`. `git status --short --branch` still reports no repository. `idf.py` is unavailable and restricted network access blocked SDK installation. |
+| Local Git repository initialized and ESP-IDF v5.5.1 usable for ESP32-S3 | Git is initialized and `main` was pushed to GitHub. ESP-IDF remains open. `idf.py` was unavailable in the bring-up environment. |
 | Build succeeds for ESP32-S3 with the configured flash and PSRAM | Open. Defaults are present in source. `idf.py build` exited 127 with `command not found` in this environment. |
 | Firmware flashes and reports chip details, nominal flash and PSRAM sizes, and available heap | Open. Diagnostics are present in source. Serial-port inspection found only Bluetooth ports. No flash or device log was captured. |
 | OLED shows readable, correctly aligned wrapped phrases | Host check passed for wrapping, exact line fit, long words, newlines and clipping. The existing temporary C++ smoke-test binary passed on rerun. Panel rendering remains unverified. |
@@ -17,9 +17,8 @@ and debounced BOOT input. Audio, networking and generation are outside M0.
 [README.md](../README.md) contains the commands and device checks used to
 collect evidence.
 
-**Next action** — In a shell with network access and permission to write
-`.git`, initialize Git and install or activate the SDK using the README.
-Run the target build and record its result here. When the board is connected,
+**Next action** — Install or activate the SDK using the README, run the target
+build, and record its result here. When the board is connected,
 flash the image and capture the log, OLED and BOOT observations. Keep M0
 active until the open checks pass and the user approves advancing.
 
