@@ -69,11 +69,12 @@ The first managed build fetches the PicoTTS dependency pinned in
 [`main/idf_component.yml`](main/idf_component.yml).
 [PicoTTS source and voice notice](https://github.com/DiUS/esp-picotts/blob/4ff043750e937587194a5cfc7c8b1bfe494183ae/pico/lib/NOTICE)
 
-1. While the app is running, tap BOOT to select a phrase and hold BOOT for
-   about one second to render the selected phrase. Release BOOT and wait
-   for `WAV READY` on the OLED or the ready message in the monitor.
+1. Wait until the OLED shows a phrase. The board prepares up to two
+   phrases at startup. Press BOOT to play the preview through the
+   [PCM5102A](components/pcm5102a.md#vox-01-wiring). Both a tap and a hold
+   request one playback. The display advances after playback.
 2. Close the serial monitor with **Ctrl+]** to free the port. Leave the
-   board powered and running so the recording remains in PSRAM.
+   board powered so the last played phrase remains in PSRAM.
 3. In the activated ESP-IDF shell, download to a new file and open it on macOS.
 
 ```sh
@@ -82,10 +83,9 @@ open phrase.wav
 ```
 
 The Python helper uses pyserial, which is available in the ESP-IDF
-environment. The saved file contains the board's dry speech. If opening the
-port clears the recording or you want to open the port before rendering,
-start the utility with `--wait` and hold BOOT once it reports that the port
-is open.
+environment. For a port that resets when opened, start the utility with
+`--wait` and press BOOT after a phrase appears. The WAV always contains
+the last phrase selected for playback.
 
 ```sh
 python scripts/fetch_wav.py --wait /dev/cu.YOUR_BOARD_PORT phrase.wav
@@ -93,22 +93,17 @@ python scripts/fetch_wav.py --wait /dev/cu.YOUR_BOARD_PORT phrase.wav
 
 ## Play the rendered phrase through PCM5102A
 
-Connect the DAC to the [reserved GPIOs](components/pcm5102a.md#vox-01-wiring)
-and use the DAC jack with your line input. Hold BOOT for about one second.
-After PicoTTS renders the OLED phrase, it plays through the DAC. The OLED
-shows `PLAYING` and then `WAV READY`. Use the same WAV download command
-above to save that render.
+Use the DAC jack with your line input. BOOT plays the oldest prepared
+phrase. The board immediately starts preparing a replacement in the
+background while the current phrase plays. If the screen shows
+`PREPARING SPEECH`, wait for the next preview and press again.
 
 ## Try offline text generation
 
 The optional ESP32-S3 build runs TinyStories 260K locally. It opens a
-story with `The little bird` at boot. Hold BOOT for about one second to
-render the sentence shown on the OLED. During the render, TinyStories
-prepares one continuation in the background. A short BOOT press selects
-the continuation, waiting if it is still being generated. You can also
-advance the story with short presses alone. The WAV download retrieves the
-last rendered sentence, even after the OLED advances. Reset the board to
-start a fresh story.
+story with `The little bird` at boot and prepares each continuation with
+its speech audio before it enters the queue. Reset the board to start a
+fresh story.
 
 The model has a 128-token window with up to 32 tokens reserved for the next
 sentence. It drops whole old sentences as needed. The OLED preview still
@@ -148,10 +143,9 @@ build/host/tinystories_test build/llm-assets/stories260K.bin build/llm-assets/to
 2. Verify the OLED shows `VOX-01` and a readable multiline phrase. Check
    orientation, left edge and word breaks. If blank, read the probe error
    in the serial log, check the wiring and address, and reset after fixing it.
-3. Press and release BOOT through a full cycle. The OLED and serial log
-   should advance in sync and wrap to the first phrase. Hold BOOT for a
-   second and confirm it starts one render and leaves the selection in place
-   when released.
+3. Wait for a preview, then press BOOT and confirm that the matching phrase
+   plays. Check that the OLED moves to the next prepared phrase after
+   playback. Repeat at a pace that lets the queue refill.
 
 Record observed results in [PLAN.md](docs/PLAN.md). The instructions follow
 the pinned ESP-IDF guide and the project's configuration. A successful local

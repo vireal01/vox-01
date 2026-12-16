@@ -15,21 +15,27 @@ under `main/` runs in the FreeRTOS main task.
 | [`main/controls/`](../main/controls) | BOOT debounce and press duration. |
 | [`main/display/`](../main/display) | SH1106 I²C driver, bitmap font and text layout. |
 | [`main/text/`](../main/text) | Built-in phrases and optional TinyStories inference. |
-| [`main/audio/`](../main/audio) | PicoTTS synthesis, borrowed mono PCM16 and PCM5102A I²S playback. |
+| [`main/audio/`](../main/audio) | PicoTTS synthesis, prepared phrase FIFO and PCM5102A I²S playback. |
 | [`main/transport/`](../main/transport) | WAV formatting and debug export over UART0. |
 
 Build configuration lives in [`sdkconfig.defaults`](../sdkconfig.defaults).
 It targets ESP32-S3 with a 3 MiB factory app partition for the English voice
 resources, DIO flash at 40 MHz and octal PSRAM at 40 MHz. ESP-IDF tests PSRAM
 at boot. Large ordinary allocations can use PSRAM for the PicoTTS workspace,
-with internal heap reserved for peripheral needs. The synthesizer keeps
-the last complete PCM buffer in PSRAM and retains it if a subsequent
-render fails. The application keeps that buffer stable during WAV export.
-The Mac utility requests the export with a serial command and decodes
-prefixed base64 lines separately from console logs. After synthesis,
-the app plays the same PCM view through the PCM5102A over I²S/DMA. It
-keeps the view stable until playback and any subsequent WAV export have
-finished.
+with internal heap reserved for peripheral needs. The phrase bank
+allocates three PCM slots in PSRAM. Up to two slots contain ready
+phrases. The third lets the app retain the playing or most recent phrase
+while the producer fills a replacement. Each slot contains text and its
+mono PCM16 view. The producer owns a slot during synthesis and hands it
+to the app through a FIFO queue. A BOOT press consumes the head, signals
+refill and plays through I²S/DMA. The OLED shows the oldest ready phrase.
+An empty queue skips the trigger. Playback is monophonic and runs in the
+app task.
+
+The Mac utility requests the most recent playback buffer with a serial
+command and decodes prefixed base64 lines separately from console logs.
+The app retains that slot until the next playback and keeps it stable
+during export.
 
 ### Optional on-device text generation
 
@@ -45,12 +51,10 @@ Each new sentence uses the OLED's printable characters and fits in 60
 bytes. The application preview and PicoTTS use the same sentence. A
 failed generation preserves the story and selects a built-in phrase.
 
-Starting a render asks a separate FreeRTOS task to prepare one continuation.
-The main task sends the visible sentence to PicoTTS and retains its WAV
-until a new render succeeds. The task publishes the continuation through
-a one-item queue. A short BOOT press takes that result, waiting if needed.
-When no result was requested, a short press generates one directly.
-Repeated renders of the same selection share the pending continuation.
+A single FreeRTOS producer generates text and runs PicoTTS before
+publishing each pair. The bank requests two entries at boot and one
+replacement each time the app consumes an entry. On dual-core ESP32-S3
+the producer runs on the other core from the app task.
 
 The optional build embeds the checkpoint and tokenizer in application
 flash. Each generation copies the weights to aligned PSRAM and allocates
