@@ -59,12 +59,6 @@ void draw_preset(oled::Frame& frame, const menu::Menu& state)
 void draw_voice(oled::Frame& frame, const menu::Menu& state)
 {
     oled::draw_text(frame, 5, 2, "VOICE");
-    oled::draw_text(frame, 6, 18, "VOICE");
-    char model[18];
-    const auto& voice_model = voice::kPicoModel;
-    std::snprintf(model, sizeof(model), "%02u / %.*s", voice_model.id,
-                  static_cast<int>(voice_model.name.size()), voice_model.name.data());
-    right(frame, 18, model);
 
     oled::draw_text(frame, 6, 30, "PRESET");
     const auto name = voice::preset(state.active_preset()).name;
@@ -78,11 +72,44 @@ void draw_voice(oled::Frame& frame, const menu::Menu& state)
 }  // namespace
 
 oled::Frame oled::menu_frame(const menu::Menu& state, std::size_t ready, bool playing,
-                            bool bank_ok)
+                            bool bank_ok, unsigned beat)
 {
     Frame frame{};
     invert_rect(frame, 4, 12, 120, 1);
 
+    if (state.screen() == menu::Screen::clock) {
+        draw_text(frame, 5, 2, "CLOCK");
+        if (beat % 2) invert_rect(frame, 118, 2, 5, 5);
+        constexpr std::array<std::string_view, 5> labels{"SOURCE", "BPM", "SYNC*", "LENGTH*", "METRONOME"};
+        char bpm[8]; std::snprintf(bpm, sizeof(bpm), "%d", state.bpm());
+        const std::array<std::string_view, 5> values{state.external() ? "EXT*" : "INT", bpm, "FIT", "4 BEATS", state.metronome_enabled() ? "ON" : "OFF"};
+        const auto cursor = static_cast<std::size_t>(state.clock_row());
+        const std::size_t first = cursor >= 4 ? 1 : 0;
+        for (std::size_t i = 0; i < 4; ++i) {
+            const auto row = first + i, y = 16 + 9 * i;
+            draw_text(frame, 6, y, labels[row]); right(frame, y, values[row]);
+            if (row == cursor) invert_rect(frame, 4, y - 1, 120, 9);
+        }
+        invert_rect(frame, 4, 53, 120, 1); centered(frame, 56, "HOLD TO GO BACK");
+        return frame;
+    }
+    if (state.screen() == menu::Screen::bpm || state.screen() == menu::Screen::source || state.screen() == menu::Screen::volume) {
+        const bool bpm_screen = state.screen() == menu::Screen::bpm;
+        const bool source_screen = state.screen() == menu::Screen::source;
+        draw_text(frame, 5, 2, bpm_screen ? "BPM" : source_screen ? "SOURCE" : "VOLUME");
+        char value[16];
+        if (source_screen) std::snprintf(value, sizeof(value), "%s", state.external() ? "EXTERNAL*" : "INTERNAL");
+        else std::snprintf(value, sizeof(value), bpm_screen ? "%d" : "%d%%", bpm_screen ? state.bpm() : state.volume());
+        centered(frame, 28, value); centered(frame, 56, "PRESS TO CONFIRM"); return frame;
+    }
+    if (state.screen() == menu::Screen::metronome) {
+        draw_text(frame, 5, 2, "METRONOME");
+        draw_text(frame, 6, 20, "ENABLED"); right(frame, 20, state.metronome_enabled() ? "ON" : "OFF");
+        char volume[8]; std::snprintf(volume, sizeof(volume), "%d%%", state.volume());
+        draw_text(frame, 6, 32, "VOLUME"); right(frame, 32, volume);
+        invert_rect(frame, 4, state.metronome_row() == menu::MetronomeRow::enabled ? 19 : 31, 120, 9);
+        invert_rect(frame, 4, 50, 120, 1); centered(frame, 55, "HOLD TO GO BACK"); return frame;
+    }
     if (state.screen() == menu::Screen::preset) {
         draw_preset(frame, state);
         return frame;
@@ -114,11 +141,12 @@ oled::Frame oled::menu_frame(const menu::Menu& state, std::size_t ready, bool pl
     if (playing || ready > 0) {
         right(frame, 2, playing ? "PLAYING" : "READY");
     }
-    constexpr std::array<std::string_view, 3> labels{"VOICE", "TOPIC", "DIRECTION"};
-    const std::array<std::string_view, 3> values{voice::preset(state.active_preset()).name,
-                                                 topics::name(state.active_topic()), "MEMORY"};
+    constexpr std::array<std::string_view, 4> labels{"VOICE", "TOPIC", "DIRECTION", "CLOCK"};
+    char clock_value[16]; std::snprintf(clock_value, sizeof(clock_value), "%d %s", state.bpm(), state.external() ? "EXT*" : "INT");
+    const std::array<std::string_view, 4> values{voice::preset(state.active_preset()).name,
+                                                 topics::name(state.active_topic()), "MEMORY", clock_value};
     for (std::size_t row = 0; row < labels.size(); ++row) {
-        const auto y = 17 + 11 * row;
+        const auto y = 15 + 9 * row;
         draw_text(frame, 6, y, labels[row]);
         right(frame, y, values[row]);
         if (row == static_cast<std::size_t>(state.row())) {
@@ -126,7 +154,7 @@ oled::Frame oled::menu_frame(const menu::Menu& state, std::size_t ready, bool pl
         }
     }
 
-    invert_rect(frame, 4, 50, 120, 1);
+    invert_rect(frame, 4, 52, 120, 1);
     constexpr std::array<std::string_view, 3> statuses{
         "GENERATING", "1 PHRASE READY", "2 PHRASES READY",
     };

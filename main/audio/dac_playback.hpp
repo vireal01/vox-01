@@ -2,11 +2,19 @@
 
 #include "esp_err.h"
 #include "pcm_audio.hpp"
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
+#include "freertos/task.h"
 
 namespace dac_playback {
 
 // Start silent I²S clocks at boot so the DAC can lock before the first press.
 esp_err_t initialize();
+
+void configure_clock(int bpm, bool enabled, int volume);
+unsigned beat_count();
+// Continuously owns I2S and mixes speech and metronome into the same stream.
+void run(QueueHandle_t requests, TaskHandle_t app);
 
 // Called by the app task. Plays one borrowed 16 kHz mono PCM buffer through
 // the PCM5102A and waits for the audio to leave the DMA ring.

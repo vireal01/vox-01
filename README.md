@@ -222,3 +222,13 @@ build/host/tinystories_test build/llm-assets/stories260K.bin build/llm-assets/to
 Record observed results in [PLAN.md](docs/PLAN.md). The instructions follow
 the pinned ESP-IDF guide and the project's configuration. A successful local
 target build or hardware run requires the evidence recorded there.
+
+## Clock and metronome
+
+In the main menu choose Clock. Select BPM and turn the encoder to adjust
+40–240 BPM; press to return. Source offers Internal and External*, which
+currently uses the internal clock. Sync* and Length* are placeholders.
+Select Metronome to toggle it on or off and set its volume. Hold the encoder
+to go back. The metronome is off by default and settings reset on reboot.
+When enabled, its click is mixed into the same output as speech across menus.
+The implementation still needs device listening and timing validation.

@@ -8,8 +8,10 @@
 
 namespace menu {
 
-enum class Row { voice, topic, direction };
-enum class Screen { main, voice, preset, topic };
+enum class Row { voice, topic, direction, clock };
+enum class Screen { main, voice, preset, topic, clock, bpm, source, metronome, volume };
+enum class ClockRow { source, bpm, sync, length, metronome };
+enum class MetronomeRow { enabled, volume };
 
 class Menu {
 public:
@@ -25,7 +27,12 @@ public:
         case panel::Event::encoder_clicked:
             return click();
         case panel::Event::encoder_held:
-            screen_ = screen_ == Screen::preset ? Screen::voice : Screen::main;
+            switch (screen_) {
+            case Screen::preset: screen_ = Screen::voice; break;
+            case Screen::bpm: case Screen::source: case Screen::metronome: screen_ = Screen::clock; break;
+            case Screen::volume: screen_ = Screen::metronome; break;
+            default: screen_ = Screen::main; break;
+            }
             break;
         default:
             break;
@@ -40,6 +47,12 @@ public:
     voice::PresetId active_preset() const { return active_preset_; }
     voice::PresetId candidate_preset() const { return candidate_preset_; }
 
+    ClockRow clock_row() const { return clock_row_; }
+    MetronomeRow metronome_row() const { return metronome_row_; }
+    int bpm() const { return bpm_; }
+    bool external() const { return external_; }
+    bool metronome_enabled() const { return metronome_enabled_; }
+    int volume() const { return volume_; }
     bool operator==(const Menu&) const = default;
 
 private:
@@ -48,7 +61,7 @@ private:
         switch (screen_) {
         case Screen::main:
             row_ = static_cast<Row>(std::clamp(static_cast<int>(row_) + step,
-                static_cast<int>(Row::voice), static_cast<int>(Row::direction)));
+                static_cast<int>(Row::voice), static_cast<int>(Row::clock)));
             break;
         case Screen::topic:
             candidate_topic_ = static_cast<topics::Topic>(std::clamp(
@@ -61,8 +74,16 @@ private:
                 (static_cast<int>(candidate_preset_) + step + count) % count);
             break;
         }
-        case Screen::voice:
+        case Screen::clock:
+            clock_row_ = static_cast<ClockRow>(std::clamp(static_cast<int>(clock_row_) + step, 0, 4));
             break;
+        case Screen::bpm: bpm_ = std::clamp(bpm_ + step, 40, 240); break;
+        case Screen::source: external_ = !external_; break;
+        case Screen::metronome:
+            metronome_row_ = static_cast<MetronomeRow>(std::clamp(static_cast<int>(metronome_row_) + step, 0, 1));
+            break;
+        case Screen::volume: volume_ = std::clamp(volume_ + step * 5, 0, 100); break;
+        case Screen::voice: break;
         }
     }
 
@@ -73,10 +94,23 @@ private:
             if (row_ == Row::topic) {
                 candidate_topic_ = active_topic_;
                 screen_ = Screen::topic;
+            } else if (row_ == Row::clock) {
+                screen_ = Screen::clock;
             } else if (row_ == Row::voice) {
                 screen_ = Screen::voice;
             }
             return false;
+        case Screen::clock:
+            if (clock_row_ == ClockRow::source) screen_ = Screen::source;
+            else if (clock_row_ == ClockRow::bpm) screen_ = Screen::bpm;
+            else if (clock_row_ == ClockRow::metronome) screen_ = Screen::metronome;
+            return false;
+        case Screen::bpm: case Screen::source: screen_ = Screen::clock; return false;
+        case Screen::metronome:
+            if (metronome_row_ == MetronomeRow::enabled) metronome_enabled_ = !metronome_enabled_;
+            else screen_ = Screen::volume;
+            return false;
+        case Screen::volume: screen_ = Screen::metronome; return false;
         case Screen::voice:
             candidate_preset_ = active_preset_;
             screen_ = Screen::preset;
@@ -97,6 +131,12 @@ private:
         return false;
     }
 
+    ClockRow clock_row_ = ClockRow::bpm;
+    MetronomeRow metronome_row_ = MetronomeRow::enabled;
+    int bpm_ = 120;
+    int volume_ = 50;
+    bool external_ = false;
+    bool metronome_enabled_ = false;
     Row row_ = Row::topic;
     Screen screen_ = Screen::main;
     topics::Topic active_topic_ = topics::Topic::water;

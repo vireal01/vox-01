@@ -282,3 +282,14 @@ Use a documented versioned metadata schema and a binary WAV body or multipart re
 - Final Eurorack electrical design, output level, supply and protection circuits.
 
 Resolve these through implementation and measurements rather than prematurely locking the project to a technology.
+
+## Clock and metronome
+
+The I²S playback task continuously outputs 16 kHz stereo frames. A fixed-point
+phase accumulator advances per generated frame and emits quarter-note beats;
+the metronome click is mixed with speech and saturated to PCM16. BPM, click
+enable and volume are shared with the UI using atomics. External* selects the
+same internal timing for now; Sync* and Length* are inactive. Settings are
+volatile. This sample-frame clock depends on the audio stream and is not yet
+the independent monotonic scheduler required by the clock plan. Hardware timing,
+underrun behavior and analog mixing remain unverified.
