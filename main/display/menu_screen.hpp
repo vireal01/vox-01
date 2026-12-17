@@ -5,6 +5,6 @@
 
 namespace oled {
 
-Frame menu_frame(const menu::Menu& state, std::size_t ready, bool playing, bool bank_ok, unsigned beat = 0);
+Frame menu_frame(const menu::Menu& state, std::size_t ready, bool playing, bool bank_ok, unsigned beat = 0, bool pending = false);
 
 }  // namespace oled

@@ -285,11 +285,18 @@ Resolve these through implementation and measurements rather than prematurely lo
 
 ## Clock and metronome
 
-The I²S playback task continuously outputs 16 kHz stereo frames. A fixed-point
-phase accumulator advances per generated frame and emits quarter-note beats;
-the metronome click is mixed with speech and saturated to PCM16. BPM, click
-enable and volume are shared with the UI using atomics. External* selects the
-same internal timing for now; Sync* and Length* are inactive. Settings are
-volatile. This sample-frame clock depends on the audio stream and is not yet
-the independent monotonic scheduler required by the clock plan. Hardware timing,
-underrun behavior and analog mixing remain unverified.
+An ESP timer callback uses monotonic microseconds and a fractional phase
+accumulator to produce quarter-note events independently of I²S, synthesis and
+menu refresh. The callback preserves accumulated phase when it runs late; a
+single-entry queue carries the latest beat timestamp to the playback task, which
+discards events older than 100 ms. Its continuously generated 16 kHz I²S
+stream mixes the metronome click with speech and saturates to PCM16. Callback,
+queue, DMA and analog output introduce timing latency; actual jitter and audio
+onset are not yet measured. BPM, click enable and volume use atomics.
+External* currently selects the same internal timing; Length* is inactive,
+and settings are volatile. Sync FREE submits Trigger and Repeat immediately.
+In BEAT mode the app task waits for the next observed clock event and then
+submits playback; it rejects empty, pending and playing requests, cancels on
+selection changes or WAV export, and drops requests if more than one beat
+has elapsed. The app polling and I²S DMA buffers introduce additional onset
+latency; beat-to-audio offset and jitter require hardware measurement.

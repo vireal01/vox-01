@@ -227,7 +227,8 @@ target build or hardware run requires the evidence recorded there.
 
 In the main menu choose Clock. Select BPM and turn the encoder to adjust
 40–240 BPM; press to return. Source offers Internal and External*, which
-currently uses the internal clock. Sync* and Length* are placeholders.
+currently uses the internal clock. Sync selects FREE (immediate playback) or
+BEAT (start on the next beat); Length* remains a placeholder.
 Select Metronome to toggle it on or off and set its volume. Hold the encoder
 to go back. The metronome is off by default and settings reset on reboot.
 When enabled, its click is mixed into the same output as speech across menus.
