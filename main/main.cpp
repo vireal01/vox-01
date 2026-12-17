@@ -2,6 +2,7 @@
 
 #include "audio/dac_playback.hpp"
 #include "audio/phrase_bank.hpp"
+#include "audio/quantized_trigger.hpp"
 #include "board/board.hpp"
 #include "controls/boot_button.hpp"
 #include "controls/panel_controls.hpp"
@@ -195,6 +196,8 @@ extern "C" void app_main()
     const phrase_bank::PreparedPhrase* latest = nullptr;
     auto selection = phrase_bank::selection();
     bool playing = false;
+    playback::QuantizedTrigger pending;
+    bool displayed_pending = false;
     const auto eligible_for_repeat = [&] {
         return latest && latest->matches(selection);
     };
@@ -204,7 +207,7 @@ extern "C" void app_main()
             latest = nullptr;
         }
     };
-    const auto trigger = [&](bool repeat) {
+    const auto start_playback = [&](bool repeat) {
         if (!playback_ok || playing || wav_serial::download_in_progress()) {
             return;
         }
@@ -219,6 +222,14 @@ extern "C" void app_main()
         latest = phrase;
         playing = true;
         xQueueSend(playback.requests, &phrase, 0);
+    };
+    const auto trigger = [&](bool repeat) {
+        if (!playback_ok || playing || pending.pending() || wav_serial::download_in_progress()) return;
+        if (!menu.sync_beat()) { start_playback(repeat); return; }
+        const bool available = repeat ? eligible_for_repeat() : phrase_bank::ready_count() > 0;
+        if (pending.request(repeat, dac_playback::beat_count(), available, false)) {
+            ESP_LOGI(kTag, "Playback waiting for beat");
+        }
     };
 
     BootButton boot(button_pressed(), xTaskGetTickCount(), kDebounceTicks, kHoldTicks);
@@ -236,12 +247,14 @@ extern "C" void app_main()
             }
             ESP_LOGI(kPanelTag, "%s", panel_message(event));
             if (menu.handle(event) && phrase_bank::select(menu.active_topic(), menu.active_preset())) {
+                pending.cancel();
                 selection = phrase_bank::selection();
                 const auto name = voice::preset(selection.preset).name;
                 ESP_LOGI(kTag, "Selection changed: %.*s preset, revision %" PRIu32,
                          static_cast<int>(name.size()), name.data(), selection.revision);
                 discard_stale();
             }
+            if (!menu.sync_beat()) pending.cancel();
             dac_playback::configure_clock(menu.bpm(), menu.metronome_enabled(), menu.volume());
             if (event == panel::Event::trigger || event == panel::Event::repeat) {
                 trigger(event == panel::Event::repeat);
@@ -255,15 +268,23 @@ extern "C" void app_main()
         const bool exportable = latest && (eligible_for_repeat() || wav_serial::download_in_progress());
         wav_serial::poll(exportable ? latest->audio : PcmAudio{});
 
-        const auto ready = phrase_bank::ready_count();
         const auto beat = dac_playback::beat_count();
+        if (pending.pending() && wav_serial::download_in_progress()) pending.cancel();
+        if (pending.missed(beat)) pending.cancel();
+        if (pending.ready(beat)) {
+            const bool repeat = pending.repeat();
+            pending.cancel();
+            start_playback(repeat);
+        }
+        const auto ready = phrase_bank::ready_count();
         if (display_status == ESP_OK &&
-            (menu != displayed_menu || ready != displayed_ready || playing != displayed_playing || beat != displayed_beat)) {
-            show_frame(display, oled::menu_frame(menu, ready, playing, bank_status == ESP_OK, beat));
+            (menu != displayed_menu || ready != displayed_ready || playing != displayed_playing || beat != displayed_beat || pending.pending() != displayed_pending)) {
+            show_frame(display, oled::menu_frame(menu, ready, playing, bank_status == ESP_OK, beat, pending.pending()));
             displayed_menu = menu;
             displayed_beat = beat;
             displayed_ready = ready;
             displayed_playing = playing;
+            displayed_pending = pending.pending();
         }
     }
 }

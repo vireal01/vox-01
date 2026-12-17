@@ -8,6 +8,7 @@
 
 #include "board/board.hpp"
 #include "driver/i2s_std.h"
+#include "esp_timer.h"
 
 namespace {
 
@@ -23,6 +24,43 @@ std::atomic<int> clock_bpm{120};
 std::atomic<int> click_volume{50};
 std::atomic<bool> click_enabled{false};
 std::atomic<unsigned> beats{0};
+QueueHandle_t beat_events = nullptr;
+esp_timer_handle_t clock_timer = nullptr;
+musical_clock::Clock* clock_state = nullptr;
+
+void tick_clock(void*)
+{
+    const auto now = static_cast<std::uint64_t>(esp_timer_get_time());
+    const auto bpm = static_cast<unsigned>(clock_bpm.load());
+    const auto count = clock_state->advance(now, bpm);
+    if (count) {
+        beats.fetch_add(static_cast<unsigned>(count));
+        const auto latest = clock_state->last_beat_us(bpm);
+        xQueueOverwrite(beat_events, &latest);
+    }
+}
+
+esp_err_t start_clock()
+{
+    if (clock_timer) return ESP_OK;
+    beat_events = xQueueCreate(1, sizeof(std::uint64_t));
+    if (!beat_events) return ESP_ERR_NO_MEM;
+    static musical_clock::Clock clock(static_cast<std::uint64_t>(esp_timer_get_time()));
+    clock_state = &clock;
+    esp_timer_create_args_t args{};
+    args.callback = tick_clock;
+    args.name = "musical_clock";
+    args.skip_unhandled_events = true;
+    esp_err_t err = esp_timer_create(&args, &clock_timer);
+    if (err == ESP_OK) err = esp_timer_start_periodic(clock_timer, 1000);
+    if (err != ESP_OK) {
+        if (clock_timer) esp_timer_delete(clock_timer);
+        clock_timer = nullptr;
+        vQueueDelete(beat_events);
+        beat_events = nullptr;
+    }
+    return err;
+}
 
 esp_err_t start_output()
 {
@@ -78,6 +116,8 @@ esp_err_t write_block()
 
 esp_err_t dac_playback::initialize()
 {
+    const auto err = start_clock();
+    if (err != ESP_OK) return err;
     return output ? ESP_OK : start_output();
 }
 
@@ -129,7 +169,6 @@ unsigned dac_playback::beat_count() { return beats.load(); }
 
 void dac_playback::run(QueueHandle_t requests, TaskHandle_t app)
 {
-    musical_clock::Clock clock;
     const phrase_bank::PreparedPhrase* phrase = nullptr;
     std::size_t position = 0;
     int drain = 0;
@@ -138,14 +177,14 @@ void dac_playback::run(QueueHandle_t requests, TaskHandle_t app)
         if (!phrase && drain == 0) {
             if (xQueueReceive(requests, &phrase, 0) == pdTRUE) position = 0;
         }
-        const int bpm = clock_bpm.load();
         const bool enabled = click_enabled.load();
         const int volume = click_volume.load();
+        std::uint64_t event_us = 0;
+        if (xQueueReceive(beat_events, &event_us, 0) == pdTRUE && enabled &&
+            static_cast<std::uint64_t>(esp_timer_get_time()) - event_us < 100'000) {
+            click_left = 320;
+        }
         for (std::size_t i = 0; i < kFramesPerBlock; ++i) {
-            if (clock.advance(bpm)) {
-                beats.fetch_add(1);
-                if (enabled) click_left = 320;
-            }
             int sample = 0;
             if (phrase && position < phrase->audio.samples.size()) sample = phrase->audio.samples[position++];
             if (enabled && click_left > 0) {

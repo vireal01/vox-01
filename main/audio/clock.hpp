@@ -2,15 +2,22 @@
 #include <cstdint>
 
 namespace musical_clock {
-// Fixed-point sample clock: fractional beats are retained indefinitely.
+// Integrate tempo against monotonic microseconds, retaining fractional phase.
 class Clock {
 public:
-    bool advance(int bpm) {
-        phase_ += static_cast<std::uint32_t>(bpm);
-        if (phase_ >= 960000) { phase_ -= 960000; return true; }
-        return false;
+    explicit Clock(std::uint64_t now_us) : last_us_(now_us) {}
+    std::uint64_t advance(std::uint64_t now_us, unsigned bpm) {
+        if (now_us <= last_us_) return 0;
+        phase_ += (now_us - last_us_) * bpm;
+        last_us_ = now_us;
+        const auto count = phase_ / kBeat;
+        phase_ %= kBeat;
+        return count;
     }
+    std::uint64_t last_beat_us(unsigned bpm) const { return last_us_ - phase_ / bpm; }
 private:
-    std::uint32_t phase_ = 0;
+    static constexpr std::uint64_t kBeat = 60'000'000;
+    std::uint64_t last_us_;
+    std::uint64_t phase_ = 0;
 };
 }

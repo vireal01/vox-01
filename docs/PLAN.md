@@ -530,9 +530,41 @@ and [audio timing](ARCHITECTURE.md#clock-and-metronome).
 
 **Target** — ESP-IDF v5.5.1 builds passed with `IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B build/llm build` and the same command with `build/baseline`, using the existing profile configuration and pinned PicoTTS checkout. TinyStories is 3,012,576 bytes and has 133,152 bytes free in its app partition.
 
-**Device** — The final TinyStories application was flashed using `python -m esptool --chip esp32s3 -p "$PORT" -b 460800 --before usb_reset --after watchdog_reset write_flash @flash_app_args` from `build/llm`; the flash hash verified. The immediately preceding image (before the OLED asterisk glyph was added) booted and prepared two Water phrases. The owner reported that the device check was fine. Individual scenarios and measurements were not specified, so tempo stability, mixing, and existing Trigger/Repeat and WAV behavior are not independently measured. The current clock follows generated I²S sample frames; it is not the independent monotonic clock specified for phase 1. Its behavior during I²S stalls and underruns has not been validated. Do not mark phase 1 complete until timing architecture and device measurements satisfy its acceptance.
+**Device** — The final TinyStories application was flashed using `python -m esptool --chip esp32s3 -p "$PORT" -b 460800 --before usb_reset --after watchdog_reset write_flash @flash_app_args` from `build/llm`; the flash hash verified. The immediately preceding image (before the OLED asterisk glyph was added) booted and prepared two Water phrases. The owner reported that the device check was fine. Individual scenarios and measurements were not specified, so tempo stability, mixing, and existing Trigger/Repeat and WAV behavior are not independently measured. This image used an I²S sample-frame clock; its behavior during stalls and underruns was not validated. The later clock implementation is recorded below.
 
-**Next action** — Verify the device behavior and replace or justify the sample-clock timing against the independent monotonic clock requirement before phase 1 acceptance.
+### Independent monotonic clock — implementation, measurements pending
+
+**Scope** — An `esp_timer` callback integrates elapsed monotonic microseconds
+at the selected BPM, preserving fractional phase across late callbacks and
+BPM changes. It publishes the latest beat to the audio task; beats older than
+100 ms are dropped rather than replayed after an I²S stall. The click remains
+mixed with speech. This decouples beat scheduling from I²S frame production,
+though audible timing still depends on callback, audio queue and DMA latency.
+
+**Host** — `c++ -isystem "$SDK_CPP_HEADERS" -std=c++20 -Wall -Wextra -Werror -I main tests/clock_test.cpp -o /tmp/vox-clock-test && /tmp/vox-clock-test` passed at 40, 120, 137 and 240 BPM, including a delayed callback and a BPM change. BOOT, panel, potentiometer, WAV header, topic and voice selection tests passed. `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v` passed eight tests.
+
+**Target** — Both ESP-IDF v5.5.1 profiles passed with `IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B build/llm build` and the same command using `build/baseline`, with existing profile configuration and pinned PicoTTS. The TinyStories image is 3,014,112 bytes, with 131,616 bytes free in its app partition.
+
+**Device** — The TinyStories app was flashed from `build/llm` using `python -m esptool --chip esp32s3 -p "$PORT" -b 460800 --before usb_reset --after watchdog_reset write_flash @flash_app_args`; its hash verified. USB logs showed potentiometer diagnostics continuing between 18 and 26 seconds after reset. The owner reported that the requested listening check of the metronome during phrase playback and menu navigation was fine. Hardware tempo and analog timing measurements remain open. No clock acceptance is claimed until these measurements and Trigger, Repeat and WAV regression are complete.
+
+**Next action** — Check the new image on the physical panel, measure audible beat intervals and drift while generating and playing speech, and verify Trigger, Repeat and WAV export before accepting phase 1.
+
+### Sync FREE / BEAT — implementation, device acceptance pending
+
+**Scope** — Clock → Sync selects FREE (immediate Trigger/Repeat) or BEAT
+(wait for the next observed beat). The main screen shows PENDING while
+waiting. Requests with no ready phrase, while busy or already pending are
+ignored; changing topic, preset or Sync to FREE cancels the pending request.
+A WAV download or a delay of more than one beat also cancels it. The prepared
+phrase remains in the FIFO until playback starts.
+
+**Host** — `c++ -isystem "$SDK_CPP_HEADERS" -std=c++20 -Wall -Wextra -Werror -I main tests/quantized_trigger_test.cpp -o /tmp/vox-quantized-trigger-test && /tmp/vox-quantized-trigger-test` passed state, busy, cancellation, missed-beat, wraparound and Sync menu checks. The clock, BOOT, panel, potentiometer, WAV header, topic and voice tests and eight Python WAV tests passed.
+
+**Target** — Both ESP-IDF v5.5.1 profiles passed with `IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B build/llm build` and the same command using `build/baseline`, with existing profile configuration and pinned PicoTTS.
+
+**Device** — The TinyStories application was flashed from `build/llm` using `python -m esptool --chip esp32s3 -p "$PORT" -b 460800 --before usb_reset --after watchdog_reset write_flash @flash_app_args`; its hash verified. USB logs showed two Water phrases prepared. The owner reported that the requested panel check of FREE and BEAT, including Trigger and Repeat with the metronome, worked. Pending cancellation and WAV regression have not been independently confirmed. The app observes beats in its polling loop and sends a playback request to the I²S task; audio onset against the beat, latency, jitter and drift remain unmeasured. Phase 1 clock measurements also remain open.
+
+**Next action** — Verify both modes and cancellation on the panel, then measure the beat-to-audio offset and timing under synthesis and playback before accepting quantization.
 
 ## Clock and rhythmic speech — planned MVP1 work
 
@@ -545,19 +577,17 @@ PCM5102A playback and the two-entry prepared phrase FIFO are implemented;
 see the evidence above. Physical panel and preset checks passed as recorded
 above. Analog trigger-to-sound latency and retrigger behavior remain open.
 Speed/Chaos analog measurements also remain open. Analog volume and external
-Eurorack interfaces are outside the current hardware scope. No musical clock,
-beat quantization or phrase-duration synchronization was found in the current
-implementation; their verification has not started.
+Eurorack interfaces are outside the current hardware scope. The clock, metronome and trigger quantization implementations are recorded above; phrase-duration synchronization remains pending.
 
 **Execution order and acceptance**
 
-1. **Internal clock (P0, MVP1) — next implementation step.** Add an
+1. **Internal clock (P0, MVP1) — implemented, device measurements pending.** Add an
    independent monotonic high-resolution clock, 40–240 BPM (default 120),
    quarter-note events and drift-resistant scheduling. Add Clock to the main
    menu with BPM editing, Internal source and a beat indicator; remove the
    inactive voice model selector while retaining Preset. Accept when tempo is
    stable and editable on the OLED independently of synthesis and playback.
-2. **Trigger quantization (P0, MVP1) — pending phase 1.** Add FREE and BEAT,
+2. **Trigger quantization (P0, MVP1) — implemented, device acceptance pending.** Add FREE and BEAT,
    pending playback indication, and clock scheduling for Trigger and Repeat.
    Reject requests with no prepared phrase or while pending/playing; cancel a
    pending request when a topic or preset change invalidates its phrase.
@@ -599,9 +629,8 @@ phase independently and record host, target and device evidence separately.
 Update the owning documentation after each completed phase. Physical results
 require actual hardware measurements.
 
-**Next action** — Implement and independently verify phase 1, starting with
-clock timing and host tests, then menu integration, target builds and device
-tempo measurements. Phase 2 follows only after phase 1 acceptance; phase 4
+**Next action** — Verify clock and trigger quantization on device, including tempo
+measurements and playback regression. Phase 4
 can proceed independently. Continue the existing OLED/listening, analog
 latency/retrigger and ADC checks when the relevant hardware is available.
 
