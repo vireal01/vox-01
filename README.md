@@ -43,18 +43,21 @@ flowchart TD
     P --> I["I2S / PCM5102A"]
     I --> A["Analog line out"]
     M["Planned: EC11 menu, topic and direction"] -.-> G
-    C["Planned: panel buttons, clock and protected CV"] -.-> P
+    C["Planned: panel playback actions, clock and protected CV"] -.-> P
     D["Planned: Speed, Tone and vocoder DSP"] -.-> P
     P -.-> E["Planned: End of Phrase output"]
 ```
 
 **Working prototype:** ESP32-S3 (N16R8), SH1106 OLED, PCM5102A line playback,
 offline PicoTTS, a two-entry prepared-phrase FIFO and an optional TinyStories
-text-generation experiment. The panel control system, conditioned Eurorack
-I/O, vocoder, and rack power are planned rather than verified on hardware.
+text-generation experiment. The soldered MVP1 panel adds Trigger, Repeat,
+Voice, an EC11 encoder, and Speed and Chaos potentiometers. The diagnostic
+firmware shows their events and readings on the OLED. Panel playback
+actions, conditioned Eurorack I/O, vocoder processing, and rack power are
+planned.
 
 - [Product concept](docs/CONCEPT.md) · [Architecture](docs/ARCHITECTURE.md)
-- [Panel and controls](docs/PANEL-CONTROLS.md) · [BOM](hardware/BOM/README.md) · [KiCad wiring design](hardware/KiCad/README.md)
+- [MVP1 wiring map](docs/MVP1-WIRING.md) · [Panel and controls](docs/PANEL-CONTROLS.md) · [BOM](hardware/BOM/README.md) · [KiCad wiring design](hardware/KiCad/README.md)
 - [Implementation plan and verification](docs/PLAN.md) · [Contribution guidance](AGENTS.md)
 
 ## Set up ESP-IDF

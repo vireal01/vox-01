@@ -1,7 +1,10 @@
 #include <cinttypes>
+#include <cstdio>
 
 #include "board/board.hpp"
 #include "controls/boot_button.hpp"
+#include "controls/panel_controls.hpp"
+#include "controls/pot_diagnostics.hpp"
 #include "esp_chip_info.h"
 #include "esp_flash.h"
 #include "esp_heap_caps.h"
@@ -10,6 +13,7 @@
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "freertos/task.h"
 #include "audio/dac_playback.hpp"
 #include "audio/phrase_bank.hpp"
@@ -18,6 +22,10 @@
 namespace {
 
 constexpr char kTag[] = "vox01";
+constexpr char kPanelTag[] = "panel";
+constexpr auto kPanelSampleUs = 1000;
+constexpr auto kPanelMessageUs = 1'500'000;
+constexpr UBaseType_t kPanelQueueLength = 32;
 constexpr TickType_t kPollTicks = pdMS_TO_TICKS(10);
 constexpr TickType_t kDebounceTicks = pdMS_TO_TICKS(30);
 constexpr TickType_t kHoldTicks = pdMS_TO_TICKS(1000);
@@ -67,6 +75,49 @@ void show_frame(Sh1106& display, const oled::Frame& frame)
     }
 }
 
+const char* panel_message(panel::Event event)
+{
+    switch (event) {
+    case panel::Event::encoder_left: return "Encoder left";
+    case panel::Event::encoder_right: return "Encoder right";
+    case panel::Event::encoder_clicked: return "Encoder clicked";
+    case panel::Event::trigger: return "Trigger pressed";
+    case panel::Event::repeat: return "Repeat pressed";
+    case panel::Event::voice: return "Voice pressed";
+    }
+    return "";
+}
+
+panel::Sample read_panel()
+{
+    panel::Sample sample{};
+    static_assert(board::kPanelButtons.size() == sample.pressed.size());
+    for (std::size_t i = 0; i < board::kPanelButtons.size(); ++i) {
+        sample.pressed[i] = gpio_get_level(board::kPanelButtons[i]) == 0;
+    }
+    sample.encoder_a_high = gpio_get_level(board::kEncoderA) != 0;
+    sample.encoder_b_high = gpio_get_level(board::kEncoderB) != 0;
+    return sample;
+}
+
+std::uint32_t panel_time_ms()
+{
+    return static_cast<std::uint32_t>(esp_timer_get_time() / 1000);
+}
+
+struct PanelSampler {
+    panel::Controls controls{read_panel(), panel_time_ms()};
+    QueueHandle_t queue = xQueueCreate(kPanelQueueLength, sizeof(panel::Event));
+};
+
+void sample_panel(void* context)
+{
+    auto& sampler = *static_cast<PanelSampler*>(context);
+    sampler.controls.update(read_panel(), panel_time_ms(), [&](panel::Event event) {
+        xQueueSend(sampler.queue, &event, 0);
+    });
+}
+
 bool button_pressed()
 {
     return gpio_get_level(board::kBootButton) == 0;
@@ -86,7 +137,11 @@ extern "C" void app_main()
     }
 
     gpio_config_t button_config{};
-    button_config.pin_bit_mask = 1ULL << board::kBootButton;
+    button_config.pin_bit_mask = (1ULL << board::kBootButton) |
+                                 (1ULL << board::kEncoderA) | (1ULL << board::kEncoderB);
+    for (const auto pin : board::kPanelButtons) {
+        button_config.pin_bit_mask |= 1ULL << pin;
+    }
     button_config.mode = GPIO_MODE_INPUT;
     button_config.pull_up_en = GPIO_PULLUP_ENABLE;
     ESP_ERROR_CHECK(gpio_config(&button_config));
@@ -116,18 +171,74 @@ extern "C" void app_main()
                  esp_err_to_name(display_status));
     }
 
+    PanelSampler sampler;
+    ESP_ERROR_CHECK(sampler.queue ? ESP_OK : ESP_ERR_NO_MEM);
+    esp_timer_handle_t panel_timer{};
+    esp_timer_create_args_t timer_args{};
+    timer_args.callback = sample_panel;
+    timer_args.arg = &sampler;
+    timer_args.name = "panel_inputs";
+    timer_args.skip_unhandled_events = true;
+    ESP_ERROR_CHECK(esp_timer_create(&timer_args, &panel_timer));
+    ESP_ERROR_CHECK(esp_timer_start_periodic(panel_timer, kPanelSampleUs));
+    ESP_LOGI(kPanelTag, "MVP1 controls ready");
+
+    const auto pot_mailbox = pot::start_diagnostics();
+    static oled::Frame panel_frame{};
+    pot::Percentages knob_percent{};
+    std::string_view displayed_message;
+    std::int64_t panel_message_until = 0;
     BootButton boot(button_pressed(), xTaskGetTickCount(), kDebounceTicks, kHoldTicks);
     for (;;) {
         vTaskDelay(kPollTicks);
         wav_serial::poll(latest ? latest->audio : PcmAudio{});
 
+        const char* message = nullptr;
+        for (UBaseType_t i = 0; i < kPanelQueueLength; ++i) {
+            panel::Event event{};
+            if (xQueueReceive(sampler.queue, &event, 0) != pdTRUE) {
+                break;
+            }
+            message = panel_message(event);
+            ESP_LOGI(kPanelTag, "%s", message);
+        }
+
         const auto* preview = phrase_bank::preview();
-        if (preview != shown) {
+        const bool preview_changed = preview != shown;
+        if (preview_changed) {
             shown = preview;
             draw_preview(frame, shown);
+        }
+
+        const auto now_us = esp_timer_get_time();
+        if (message) {
+            panel_message_until = now_us + kPanelMessageUs;
+            if (display_status == ESP_OK && displayed_message != message) {
+                displayed_message = message;
+                panel_frame = {};
+                oled::draw_wrapped(panel_frame, 0, "VOX-01");
+                oled::draw_wrapped(panel_frame, 2, message);
+                show_frame(display, panel_frame);
+            }
+        } else if ((displayed_message.empty() || now_us >= panel_message_until) &&
+                   pot_mailbox && xQueueReceive(pot_mailbox, &knob_percent, 0) == pdTRUE) {
+            displayed_message = {};
+            panel_message_until = now_us + kPanelMessageUs;
             if (display_status == ESP_OK) {
+                char knob_text[32];
+                std::snprintf(knob_text, sizeof(knob_text), "Speed %d%%\nChaos %d%%",
+                              knob_percent[0], knob_percent[1]);
+                panel_frame = {};
+                oled::draw_wrapped(panel_frame, 0, "VOX-01");
+                oled::draw_wrapped(panel_frame, 2, knob_text);
+                show_frame(display, panel_frame);
+            }
+        } else if (now_us >= panel_message_until) {
+            if ((panel_message_until != 0 || preview_changed) && display_status == ESP_OK) {
                 show_frame(display, frame);
             }
+            panel_message_until = 0;
+            displayed_message = {};
         }
 
         if (boot.update(button_pressed(), xTaskGetTickCount()) == BootAction::none) {

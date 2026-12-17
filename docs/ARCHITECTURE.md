@@ -12,7 +12,7 @@ under `main/` runs in the FreeRTOS main task.
 | --- | --- |
 | [`main/main.cpp`](../main/main.cpp) | Boot diagnostics, BOOT polling, phrase selection and rendering orchestration. |
 | [`main/board/`](../main/board) | Board pin assignments and OLED bus settings. |
-| [`main/controls/`](../main/controls) | BOOT debounce and press duration. |
+| [`main/controls/`](../main/controls) | BOOT debounce and press duration, panel button debounce and EC11 quadrature decoding. |
 | [`main/display/`](../main/display) | SH1106 I²C driver, bitmap font and text layout. |
 | [`main/text/`](../main/text) | Built-in phrases and optional TinyStories inference. |
 | [`main/audio/`](../main/audio) | PicoTTS synthesis, prepared phrase FIFO and PCM5102A I²S playback. |
@@ -36,6 +36,23 @@ The Mac utility requests the most recent playback buffer with a serial
 command and decodes prefixed base64 lines separately from console logs.
 The app retains that slot until the next playback and keeps it stable
 during export.
+
+For the [MVP1 panel check](MVP1-WIRING.md#проверка-органов-управления)
+ESP Timer samples six pulled-up inputs every millisecond. Debounced presses
+and complete EC11 quadrature cycles reach the app through a bounded queue.
+The app logs each drained event and temporarily shows the latest one on the
+OLED. It drains the queue between synchronous playback calls.
+
+The [MVP1 potentiometers](MVP1-WIRING.md#потенциометры-speed-и-chaos)
+use ADC1 oneshot and ESP32-S3 curve-fitting calibration at 6 dB for Speed
+and 2.5 dB for Chaos. A low-priority FreeRTOS task takes the median of five
+reads per channel every 20 ms, smooths voltage and applies
+separate calibrated limits and endpoint dead zones. It logs raw, mV and
+normalized readings and posts the latest changed percentages to the app. A
+saturated ADC channel holds its last valid position and logs a warning while
+the other channel continues to update.
+Button messages take priority on the OLED. The ADC task remains active during
+playback and phrase generation.
 
 ### Optional on-device text generation
 

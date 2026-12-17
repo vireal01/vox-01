@@ -1,0 +1,10 @@
+References,Quantity,Value_or_part,Status,Notes
+MCU1,1,ESP32-S3-WROOM-1-N16R8 development board,installed,USB powered
+OLED1,1,SH1106,installed,I2C on GPIO8 and GPIO9
+DAC1,1,PCM5102A,installed,Built-in audio output
+ENC1,1,EC11 with push switch,installed,Internal GPIO pull-ups
+SW1 SW2 SW3,3,Normally open momentary push button,installed,Trigger Repeat Voice
+RV1 RV2,2,B10K linear potentiometer,installed,Speed and Chaos
+R1 R3,2,12 kΩ resistor,installed,One in series with each 10 kΩ resistor
+R2 R4,2,10 kΩ resistor,installed,One in series with each 12 kΩ resistor
+C1 C2,2,100 nF ceramic capacitor (104),installed,One from each wiper to its ground terminal
