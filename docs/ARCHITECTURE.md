@@ -12,11 +12,11 @@ under `main/` runs the application and its FreeRTOS workers.
 | --- | --- |
 | [`main/main.cpp`](../main/main.cpp) | Boot diagnostics, menu, playback and WAV orchestration. |
 | [`main/board/`](../main/board) | Board pin assignments and OLED bus settings. |
-| [`main/controls/`](../main/controls) | BOOT debounce and press duration, panel button debounce, EC11 quadrature decoding and topic navigation. |
+| [`main/controls/`](../main/controls) | BOOT debounce and press duration, panel button debounce, EC11 quadrature decoding and menu navigation. |
 | [`main/display/`](../main/display) | SH1106 I²C driver, bitmap font and menu rendering. |
 | [`main/text/`](../main/text) | Built-in phrases and optional TinyStories inference. |
 | [`main/audio/`](../main/audio) | PicoTTS synthesis, prepared phrase FIFO and PCM5102A I²S playback. |
-| [`main/transport/`](../main/transport) | WAV formatting and debug export over UART0. |
+| [`main/transport/`](../main/transport) | WAV formatting and debug export over the configured serial console. |
 
 Build configuration lives in [`sdkconfig.defaults`](../sdkconfig.defaults).
 It targets ESP32-S3 with a 3 MiB factory app partition for the English voice
@@ -31,24 +31,44 @@ a refill. Repeat reuses the most recent slot for the active selection.
 A dedicated monophonic I²S task plays each submitted buffer and signals
 completion. The app task continues to poll controls and refresh the menu.
 
-Only the app commits a topic. It increments the selection revision and
-recycles the pending FIFO entries in the same critical section used by the
-producer to publish. The producer snapshots the topic and revision before
-generation and checks the revision before synthesis and at publication.
-This also rejects a result from an earlier visit to the same topic. The
-bank refills to two entries and publishes each as soon as PicoTTS finishes.
+Only the app commits topic and preset changes. A shared lock protects
+selection, pending text and FIFO publication. Each change increments the
+synthesis revision. The producer snapshots the revision and preset when
+rendering and checks the revision again at publication. Topic changes
+also increment a separate text revision and discard pending text. Text
+generation may finish across a preset change if the topic revision still
+matches. This also distinguishes a fresh selection from an earlier visit
+to the same topic or preset.
+
+A preset change returns ready PCM slots to the existing pool and puts their
+texts ahead of any text pending synthesis. The two-entry limit covers ready
+phrases and pending texts together. The producer renders pending texts in
+order before asking the text generator for more. Each replacement uses a
+slot from the three-slot PSRAM pool.
 
 The Mac utility requests the most recent playback buffer with a serial
 command and decodes prefixed base64 lines separately from console logs.
-If the topic changes, the app releases the old slot when playback and
-any already-started WAV transfer finish. That slot is immediately
-ineligible for Repeat and new exports.
+Repeat and new exports require the retained playback slot to match the
+active selection revision. After a selection change, the app holds an old
+slot until playback and any already-started WAV transfer finish, then
+releases it. The playback task only signals completion.
+
+The [preset catalog](../main/audio/voice_presets.hpp) separates the
+read-only Pico model from a preset's pitch, rate and gain percentages.
+The menu snapshots a candidate independently of the active preset. The
+PicoTTS adapter maps the selected configuration to native levels, with
+Normal using plain text. The PCM callback briefly yields during long
+renders so the FreeRTOS idle task can run. The opt-in
+`VOX_VOICE_PRESETS` experiment shares the catalog and uses its own app
+entry point, fixed phrase and single PSRAM capture buffer. The [evaluation report](../sample/README.md) records the
+control mapping, measurements and capture commands.
 
 ESP Timer samples the six [MVP1 panel inputs](MVP1-WIRING.md#проверка-органов-управления)
 every millisecond. Debounced button actions and complete EC11 quadrature
 cycles reach the app through a bounded queue. Encoder taps emit on release.
-Holds emit once after one second. The OLED shows menu selection and ready
-count. Control events are recorded on the serial console.
+Holds emit once after one second. The 128 × 64 SH1106 shows the main menu,
+topic grid, Voice submenu or preset selector. The main menu shows the
+ready count. Control events are recorded on the serial console.
 
 The [MVP1 potentiometers](MVP1-WIRING.md#потенциометры-speed-и-chaos)
 use ADC1 oneshot and ESP32-S3 curve-fitting calibration at 6 dB for Speed

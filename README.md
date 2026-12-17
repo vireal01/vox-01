@@ -142,7 +142,7 @@ open phrase.wav
 The Python helper uses pyserial, which is available in the ESP-IDF
 environment. For a port that resets when opened, start the utility with
 `--wait` and press BOOT after a phrase becomes ready. The WAV contains
-the most recent playback for the selected topic.
+the most recent playback for the active topic and voice preset.
 
 ```sh
 python scripts/fetch_wav.py --wait /dev/cu.YOUR_BOARD_PORT phrase.wav
@@ -154,14 +154,25 @@ Use the DAC jack with your line input. Rotate the EC11 to move between
 Voice, Topic and Direction. With Topic highlighted, tap the encoder to
 open the topic grid. Turn through the 16 topics in row order, from Water
 to Void. Passing the middle switches pages in either direction. Tap to
-confirm or hold for one second to cancel. Voice and Direction display their
-fixed MVP1 values.
+confirm or hold for one second to cancel. Direction displays Memory.
 
-After a topic change, Trigger and BOOT play from the new queue as soon as
-the first phrase is ready. A phrase already playing finishes. Repeat
-replays the last phrase played since the topic was selected. If the screen
-shows `GENERATING`, wait for a ready phrase. Play requests during playback
-or a WAV download are ignored.
+### Select a voice preset
+
+Tap **Voice**, then tap **Preset**. The Voice submenu shows the Pico
+voice model separately from the active preset. In the selector, turn
+right for the next preset or left for the previous one. The list wraps
+between Normal and Alien. The OLED shows the highlighted preset's pitch
+and rate on a 0–200% scale. Tap to apply or hold for one second to cancel.
+Holding in the Voice submenu returns to the main menu. Normal is selected
+at boot. The [evaluation report](sample/README.md#controls) lists the eight
+configurations.
+
+Confirming a new preset prepares the queued texts again with the new
+settings. Changing topic prepares texts for the new topic. In both cases,
+ongoing playback finishes, and Trigger or BOOT can play a new phrase as
+soon as it is ready. Repeat becomes available after the first playback
+under the new selection. If the screen shows `GENERATING`, wait for a ready
+phrase. Play requests during playback or a WAV download are ignored.
 
 ## Try offline text generation
 

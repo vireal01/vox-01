@@ -1,23 +1,14 @@
 #pragma once
 
-#include <cstdint>
-
 #include "esp_err.h"
-#include "pcm_audio.hpp"
-#include "text/tinystories.hpp"
-#include "text/topic.hpp"
+#include "prepared_fifo.hpp"
 
 namespace phrase_bank {
 
-struct PreparedPhrase {
-    tinystories::Phrase text{};
-    PcmAudio audio{};
-    std::uint32_t id = 0;
-};
-
 // App-task API. Start warming up two entries for the default topic.
 esp_err_t start();
-bool select_topic(topics::Topic topic);
+bool select(topics::Topic topic, voice::PresetId preset);
+Selection selection();
 std::size_t ready_count();
 
 // Take the oldest ready entry and request its replacement. A returned

@@ -10,3 +10,6 @@
 /hardware/KiCad/~*.lck
 /hardware/KiCad/fp-info-cache
 /hardware/KiCad/*.rpt
+
+# Local ESP32-S3 voice preset captures
+/sample/*.wav

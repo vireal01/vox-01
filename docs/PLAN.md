@@ -407,6 +407,116 @@ panel and reported that it worked. The
 [MVP1 panel checks](MVP1-WIRING.md#проверка-органов-управления) list the
 individual scenarios for repeatable device testing.
 
+### PicoTTS voice preset evaluation
+
+**Scope** — Render one fixed phrase with eight PicoTTS configurations in
+the opt-in firmware. See the [samples and methods](../sample/README.md).
+
+**Host** — The eight WAV receiver tests passed with
+`PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p 'test_*.py'`.
+The WAV header, BOOT, potentiometer and panel tests passed with the
+C++20 compile and run commands above. The TinyStories test passed with
+the [pinned assets and host command](../README.md#try-offline-text-generation)
+using the macOS SDK C++ headers. The Topic Selection host test passed
+from the isolated `feature/mvp1-topic-selection` snapshot.
+
+```sh
+topic_src="$PWD/build/voice-topic-source"
+c++ -isystem "$SDK_CPP_HEADERS" -std=c++20 -Wall -Wextra -Werror -I "$topic_src/main" \
+  "$topic_src/tests/topic_selection_test.cpp" "$topic_src/main/display/menu_screen.cpp" \
+  "$topic_src/main/display/oled_text.cpp" "$topic_src/main/text/text_generator.cpp" \
+  -o build/host/voice-topic_selection_test
+build/host/voice-topic_selection_test
+```
+
+**Target** — ESP-IDF 5.5.1 with the pinned PicoTTS checkout built the
+1,826,848-byte preset app using the [experiment command](../sample/README.md#reproduce)
+and the offline checkout option. After the final synthesis adjustment,
+`IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B build/baseline build`
+and `IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B build/llm build`
+passed with the existing profile configuration and produced 1,922,112-byte
+and 2,998,048-byte apps. An isolated TinyStories build of the Topic
+Selection branch with the shared synthesis and WAV changes linked
+successfully.
+
+**On device** — Flashing the preset app with `esptool write_flash
+@flash_app_args` verified the written image hash. The documented USB
+capture command passed and saved eight 16 kHz mono PCM16 WAVs with
+distinct PCM hashes. The [evaluation report](../sample/README.md)
+records the timing, gain and pitch controls, heap snapshots and the
+nine rail samples in Giant.
+
+A disposable Topic Selection build drove scripted switch and quadrature
+samples into the regular panel input handler. On ESP32-S3, TinyStories
+and PicoTTS prepared Water and Air phrases, the topic switch refilled
+the queue, and I²S completed playback of both topics. Repeat played
+the same Air phrase. The standard WAV request returned all 26,240
+frames for that repeat over native USB. These checks cover the topic,
+queue, PCM and I²S paths with scripted inputs.
+
+The original app partition was backed up before testing and restored with
+the following command. The flash hash matched. The board rebooted into
+`03e62c7` and generated two Water phrases. That original image logged a
+task-watchdog warning while PicoTTS rendered the first phrase and
+continued preparing speech.
+
+```sh
+python -m esptool --chip esp32s3 -p "$PORT" -b 460800 --before usb_reset \
+  --after watchdog_reset write_flash --flash_mode dio --flash_freq 40m \
+  --flash_size 16MB 0x10000 build/voice-presets-original-app.bin
+```
+
+**Outcome** — The owner approved all eight evaluated configurations for
+[MVP1 voice preset selection](#mvp1-voice-preset-selection).
+
+### MVP1 voice preset selection
+
+**Scope** — Main → Voice → Preset selects one of the eight evaluated
+PicoTTS configurations. The producer re-synthesizes available texts and
+fills the two-entry queue. Current playback finishes and Repeat becomes
+eligible after playback under the new selection. See the [usage](../README.md#select-a-voice-preset)
+and [device checks](MVP1-WIRING.md#проверка-пресетов-голоса).
+
+**Host** — The BOOT, panel, potentiometer and WAV header host tests passed
+using the C++20 commands above. Both menu and FIFO suites passed with
+AddressSanitizer and UndefinedBehaviorSanitizer using the Topic Selection
+command above for `topic_selection_test` and `voice_preset_selection_test`.
+The TinyStories test produced 31 distinct openings with the pinned assets.
+`PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v` passed
+all eight WAV receiver tests.
+
+**Target** — `IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B "build/$profile" build`
+passed with ESP-IDF v5.5.1 and the pinned PicoTTS checkout for `baseline`
+(1,934,672 bytes), `llm` (3,011,040 bytes) and `voice-presets`
+(1,827,008 bytes). The TinyStories firmware leaves 134,688 bytes free in
+the 3 MiB app partition.
+
+**On device, scripted** — The initial TinyStories test image used
+scripted switch and quadrature samples with the regular panel input
+handler. The ESP32-S3 refilled to two entries under all eight presets,
+kept the same two Water texts across preset-only updates, and switched
+rapidly to Air/Giant without publishing any intermediate results. Returning
+from Alien to Normal wrapped, and cancelling or reconfirming kept the active
+selection and queue. During a Normal-to-Deep change, I²S completed the old
+phrase and Repeat was unavailable after it completed. The image's USB
+console carried logs and the WAV command was routed to UART0.
+
+The first run also reproduced the existing PicoTTS idle-task watchdog
+warning on several long renders. The capture callback now yields
+periodically so the idle task can run. Physical panel input interfered
+with the scripted rerun. The ESP32-S3 was then flashed with the final
+TinyStories firmware using `esptool write_flash @flash_app_args` as recorded
+above. The flash hash matched. Boot logs show the first SH1106 frame and
+two Normal phrases prepared in 5.696 s and 6.536 s.
+
+**On device, final panel** — The owner confirmed the physical OLED menu,
+EC11 navigation and sound when changing presets on the final image. The
+USB log independently records encoder turns, taps and holds, and a
+Normal-to-Slow change. The two retained Water texts were rendered under
+Slow in 8.228 s and 11.226 s, with no watchdog warning in that check.
+The [panel checks](MVP1-WIRING.md#проверка-пресетов-голоса) document how
+to repeat the acceptance run.
+
 ## Future milestones
 
 These are proposed scopes. Each needs explicit approval to become active.
