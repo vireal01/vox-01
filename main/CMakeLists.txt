@@ -19,7 +19,7 @@ if(VOX_LLM_ASSETS)
 endif()
 
 idf_component_register(
-    SRCS "main.cpp" "controls/pot_diagnostics.cpp" "display/oled_text.cpp" "display/sh1106.cpp" "text/text_generator.cpp"
+    SRCS "main.cpp" "controls/pot_diagnostics.cpp" "display/menu_screen.cpp" "display/oled_text.cpp" "display/sh1106.cpp" "text/text_generator.cpp"
          "audio/speech_synthesizer.cpp" "audio/dac_playback.cpp" "audio/phrase_bank.cpp" "transport/wav_serial.cpp" ${llm_sources}
     PRIV_INCLUDE_DIRS "."
     EMBED_FILES ${llm_assets}

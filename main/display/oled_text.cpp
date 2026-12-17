@@ -61,6 +61,7 @@ Glyph glyph_for(char character)
         return kDigits[character - '0'];
     }
     switch (character) {
+    case '/': return {0x20, 0x10, 0x08, 0x04, 0x02};
     case '-': return {0x08, 0x08, 0x08, 0x08, 0x08};
     case '.': return {0x00, 0x60, 0x60, 0x00, 0x00};
     case ',': return {0x00, 0x40, 0x30, 0x00, 0x00};
@@ -79,6 +80,38 @@ void draw_character(oled::Frame::value_type& row, std::size_t column, char chara
 }
 
 }  // namespace
+
+void oled::draw_text(Frame& frame, std::size_t x, std::size_t y, std::string_view text)
+{
+    if (y >= kPages * 8) {
+        return;
+    }
+    const auto page = y / 8;
+    const auto shift = y % 8;
+    for (char character : text) {
+        for (const auto bits : glyph_for(character)) {
+            if (x >= kWidth) {
+                return;
+            }
+            frame[page][x] |= bits << shift;
+            if (shift && page + 1 < kPages) {
+                frame[page + 1][x] |= bits >> (8 - shift);
+            }
+            ++x;
+        }
+        ++x;
+    }
+}
+
+void oled::invert_rect(Frame& frame, std::size_t x, std::size_t y, std::size_t width,
+                      std::size_t height)
+{
+    for (auto row = y; row < std::min(y + height, kPages * 8); ++row) {
+        for (auto column = x; column < std::min(x + width, kWidth); ++column) {
+            frame[row / 8][column] ^= 1U << (row % 8);
+        }
+    }
+}
 
 void oled::draw_wrapped(Frame& frame, std::size_t page, std::string_view text)
 {

@@ -1,12 +1,14 @@
 #pragma once
 
+#include "boot_button.hpp"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
 
 namespace panel {
 
-enum class Event { encoder_left, encoder_right, encoder_clicked, trigger, repeat, voice };
+enum class Event { encoder_left, encoder_right, encoder_clicked, encoder_held, trigger, repeat, voice };
 
 inline constexpr std::array kButtonEvents{
     Event::encoder_clicked, Event::trigger, Event::repeat, Event::voice,
@@ -21,9 +23,10 @@ struct Sample {
 class Controls {
 public:
     Controls(const Sample& initial, std::uint32_t now_ms)
-        : encoder_state_(encoder_state(initial))
+        : encoder_button_(initial.pressed.front(), now_ms, kDebounceMs, kHoldMs),
+          encoder_state_(encoder_state(initial))
     {
-        for (std::size_t i = 0; i < buttons_.size(); ++i) {
+        for (std::size_t i = 1; i < buttons_.size(); ++i) {
             buttons_[i] = {initial.pressed[i], initial.pressed[i], now_ms};
         }
     }
@@ -31,7 +34,7 @@ public:
     template <typename Emit>
     void update(const Sample& sample, std::uint32_t now_ms, Emit emit)
     {
-        for (std::size_t i = 0; i < buttons_.size(); ++i) {
+        for (std::size_t i = 1; i < buttons_.size(); ++i) {
             auto& button = buttons_[i];
             if (sample.pressed[i] != button.raw) {
                 button.raw = sample.pressed[i];
@@ -43,6 +46,12 @@ public:
                     emit(kButtonEvents[i]);
                 }
             }
+        }
+
+        switch (encoder_button_.update(sample.pressed.front(), now_ms)) {
+        case BootAction::next_phrase: emit(Event::encoder_clicked); break;
+        case BootAction::render: emit(Event::encoder_held); break;
+        case BootAction::none: break;
         }
 
         const auto next = encoder_state(sample);
@@ -71,6 +80,7 @@ public:
 
 private:
     static constexpr std::uint32_t kDebounceMs = 25;
+    static constexpr std::uint32_t kHoldMs = 1000;
 
     struct Button {
         bool raw;
@@ -84,6 +94,7 @@ private:
     }
 
     std::array<Button, kButtonEvents.size()> buttons_{};
+    BootButton encoder_button_;
     unsigned encoder_state_;
     int encoder_edges_ = 0;
 };

@@ -8,14 +8,13 @@
 
 namespace tinystories {
 
-// Sixty printable characters fit the OLED's six phrase rows when wrapped
-// and leave room below the PicoTTS input limit.
+// Sixty printable characters leave room below the PicoTTS input limit.
 using Phrase = std::array<char, 61>;
 inline constexpr int kContext = 128;
 inline constexpr int kMaxTurnTokens = 32;
 inline constexpr std::size_t kCheckpointBytes = 1'056'540;
 
-// The session retains only tokens that made it into a displayed sentence.
+// The session retains only tokens that made it into a completed sentence.
 class Story {
     friend class Model;
 
@@ -36,7 +35,8 @@ class Model {
 public:
     bool load(std::span<const float> checkpoint, std::span<const char> tokenizer);
     Generation generate(Story& story, std::uint32_t seed,
-                        void (*between_tokens)() = nullptr);
+                        void (*between_tokens)() = nullptr,
+                        std::string_view opening_prompt = {});
 
 private:
     static constexpr int kDim = 64;
@@ -71,6 +71,7 @@ private:
     float up_[kHidden];
     float attention_[kContext];
 
+    bool append_prompt(Story& story, std::string_view prompt) const;
     void forward(int token, int position);
     int sample(std::uint32_t& seed, bool starts_sentence, bool allow_eos) const;
 };
