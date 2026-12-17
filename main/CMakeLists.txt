@@ -19,11 +19,11 @@ if(VOX_LLM_ASSETS)
 endif()
 
 idf_component_register(
-    SRCS "main.cpp" "display/oled_text.cpp" "display/sh1106.cpp" "text/text_generator.cpp"
+    SRCS "main.cpp" "controls/pot_diagnostics.cpp" "display/oled_text.cpp" "display/sh1106.cpp" "text/text_generator.cpp"
          "audio/speech_synthesizer.cpp" "audio/dac_playback.cpp" "audio/phrase_bank.cpp" "transport/wav_serial.cpp" ${llm_sources}
     PRIV_INCLUDE_DIRS "."
     EMBED_FILES ${llm_assets}
-    PRIV_REQUIRES esp_driver_gpio esp_driver_i2c esp_driver_i2s esp_hw_support esp_psram
+    PRIV_REQUIRES esp_adc esp_driver_gpio esp_driver_i2c esp_driver_i2s esp_hw_support esp_psram
                   esp_system esp_timer spi_flash heap freertos log esp_driver_uart mbedtls picotts vfs
 )
 
