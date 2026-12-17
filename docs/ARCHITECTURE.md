@@ -37,6 +37,13 @@ command and decodes prefixed base64 lines separately from console logs.
 The app retains that slot until the next playback and keeps it stable
 during export.
 
+The PicoTTS adapter also accepts typed pitch, rate and gain percentages
+relative to the plain-text defaults. The opt-in `VOX_VOICE_PRESETS`
+build uses a separate app entry point with a fixed phrase and one PSRAM
+capture buffer. It reuses the WAV exporter over the native USB console.
+The [preset evaluation](../sample/README.md) records the control mapping,
+measurements and capture commands.
+
 For the [MVP1 panel check](MVP1-WIRING.md#проверка-органов-управления)
 ESP Timer samples six pulled-up inputs every millisecond. Debounced presses
 and complete EC11 quadrature cycles reach the app through a bounded queue.

@@ -4,13 +4,18 @@
 #include <array>
 #include <cstdio>
 
+#include "sdkconfig.h"
+#ifdef CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
+#include "driver/usb_serial_jtag.h"
+#include "driver/usb_serial_jtag_vfs.h"
+#else
 #include "board/board.hpp"
 #include "driver/uart.h"
 #include "driver/uart_vfs.h"
+#endif
 #include "esp_check.h"
 #include "esp_log.h"
 #include "mbedtls/base64.h"
-#include "sdkconfig.h"
 #include "wav_header.hpp"
 
 namespace {
@@ -21,6 +26,7 @@ static_assert(sizeof(wav::Header) <= kChunkBytes);
 
 std::size_t export_offset = 0;
 bool exporting = false;
+PcmAudio recording;
 
 void start_export(PcmAudio audio)
 {
@@ -33,12 +39,13 @@ void start_export(PcmAudio audio)
         std::fflush(stdout);
         return;
     }
+    recording = audio;
     export_offset = 0;
     exporting = true;
     std::printf("VOXWAV BEGIN %zu\n", sizeof(wav::Header) + audio.samples.size_bytes());
 }
 
-void send_next_chunk(PcmAudio audio)
+void send_next_chunk()
 {
     if (!exporting) {
         return;
@@ -47,8 +54,8 @@ void send_next_chunk(PcmAudio audio)
     // One line per poll keeps the button responsive and gives the idle task
     // CPU time during a full-size transfer.
     std::array<unsigned char, 4 * (kChunkBytes / 3) + 1> encoded{};
-    const auto pcm = std::as_bytes(audio.samples);
-    const auto header = wav::make_header(audio.sample_rate_hz, pcm.size());
+    const auto pcm = std::as_bytes(recording.samples);
+    const auto header = wav::make_header(recording.sample_rate_hz, pcm.size());
     const auto header_bytes = std::as_bytes(std::span{&header, 1});
     const auto bytes = export_offset == 0
         ? header_bytes
@@ -77,6 +84,11 @@ void send_next_chunk(PcmAudio audio)
 
 esp_err_t wav_serial::initialize()
 {
+#ifdef CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
+    usb_serial_jtag_driver_config_t config{.tx_buffer_size = 2048, .rx_buffer_size = 256};
+    ESP_RETURN_ON_ERROR(usb_serial_jtag_driver_install(&config), kTag, "Install WAV USB driver");
+    usb_serial_jtag_vfs_use_driver();
+#else
     uart_config_t config{};
     config.baud_rate = CONFIG_ESP_CONSOLE_UART_BAUDRATE;
     config.data_bits = UART_DATA_8_BITS;
@@ -92,6 +104,7 @@ esp_err_t wav_serial::initialize()
     ESP_RETURN_ON_ERROR(uart_driver_install(UART_NUM_0, 256, 0, 0, nullptr, 0),
                         kTag, "Install WAV UART driver");
     uart_vfs_dev_use_driver(UART_NUM_0);
+#endif
     return ESP_OK;
 }
 
@@ -100,32 +113,49 @@ bool wav_serial::download_in_progress()
     return exporting;
 }
 
-void wav_serial::poll(PcmAudio audio)
+void wav_serial::poll(PcmAudio audio, RecordingProvider provide_recording)
 {
+    std::array<std::uint8_t, 32> rx{};
+#ifdef CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
+    if (!usb_serial_jtag_is_driver_installed()) {
+        return;
+    }
+    const int count = usb_serial_jtag_read_bytes(rx.data(), rx.size(), 0);
+#else
     if (!uart_is_driver_installed(UART_NUM_0)) {
         return;
     }
-
-    constexpr char kCommand[] = "VOX_GET_WAV";
-    static std::size_t used = 0;
-    static bool invalid = false;
-    std::array<std::uint8_t, 32> rx{};
     const int count = uart_read_bytes(UART_NUM_0, rx.data(), rx.size(), 0);
+#endif
+
+    constexpr std::string_view kCommand = "VOX_GET_WAV";
+    constexpr std::string_view kRequestPrefix = "VOX_GET_WAV ";
+    static std::array<char, 32> line{};
+    static std::size_t used = 0;
+    static bool overflow = false;
     for (int i = 0; i < count; ++i) {
         const char byte = static_cast<char>(rx[i]);
         if (byte == '\n') {
-            if (!invalid && used == sizeof(kCommand) - 1) {
-                start_export(audio);
+            const std::string_view command(line.data(), used);
+            if (!overflow && !exporting) {
+                if (command == kCommand) {
+                    start_export(audio);
+                } else if (provide_recording && command.starts_with(kRequestPrefix)) {
+                    const auto selected = provide_recording(command.substr(kRequestPrefix.size()));
+                    if (!selected.samples.empty()) {
+                        start_export(selected);
+                    }
+                }
             }
             used = 0;
-            invalid = false;
-        } else if (byte != '\r' && !invalid) {
-            if (used == sizeof(kCommand) - 1 || byte != kCommand[used]) {
-                invalid = true;
+            overflow = false;
+        } else if (byte != '\r' && !overflow) {
+            if (used == line.size()) {
+                overflow = true;
             } else {
-                ++used;
+                line[used++] = byte;
             }
         }
     }
-    send_next_chunk(audio);
+    send_next_chunk();
 }

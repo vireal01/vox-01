@@ -1,6 +1,8 @@
 #include "speech_synthesizer.hpp"
 
+#include <array>
 #include <atomic>
+#include <cstdio>
 #include <cstring>
 
 #include "esp_log.h"
@@ -14,6 +16,10 @@ namespace {
 constexpr char kTag[] = "speech";
 static_assert(speech::kMaxSamples == PICOTTS_SAMPLE_FREQ_HZ * 10);
 constexpr int kMaxTextBytes = 128;
+constexpr char kProsodyFormat[] =
+    "<pitch level=\"%d\"><speed level=\"%d\"><volume level=\"%d\">"
+    "%s</volume></speed></pitch><volume level=\"50\">";
+constexpr auto kMaxRequestBytes = kMaxTextBytes + sizeof(kProsodyFormat);
 constexpr EventBits_t kCaptureDone = 1;
 static_assert(CONFIG_PICOTTS_INPUT_QUEUE_SIZE >= kMaxTextBytes);
 static_assert(sizeof(std::int16_t) * 8 == PICOTTS_SAMPLE_BITS);
@@ -53,12 +59,10 @@ void capture_idle()
     }
 }
 
-}  // namespace
-
-esp_err_t speech::synthesize(const char* phrase, std::span<std::int16_t> storage, PcmAudio& audio)
+esp_err_t capture(const char* request, std::size_t text_bytes,
+                  std::span<std::int16_t> storage, PcmAudio& audio)
 {
-    const std::size_t text_bytes = std::strlen(phrase) + 1;
-    if (text_bytes > kMaxTextBytes || storage.empty()) {
+    if (storage.empty()) {
         return ESP_ERR_INVALID_SIZE;
     }
     if (engine_failed) {
@@ -82,13 +86,12 @@ esp_err_t speech::synthesize(const char* phrase, std::span<std::int16_t> storage
     capture_overflow = false;
     xEventGroupClearBits(capture_events, kCaptureDone);
     capturing.store(true, std::memory_order_release);
-    picotts_add(phrase, static_cast<unsigned>(text_bytes));
+    picotts_add(request, static_cast<unsigned>(text_bytes));
     const auto flags = xEventGroupWaitBits(capture_events, kCaptureDone, pdTRUE, pdTRUE,
                                           pdMS_TO_TICKS(20'000));
     if (!(flags & kCaptureDone)) {
         capturing.store(false, std::memory_order_release);
-        // The bank owns storage until reset. A late callback cannot affect
-        // a published phrase because this render will never be queued.
+        // Keep the failed render out of circulation and require a reset.
         engine_failed = true;
         ESP_LOGE(kTag, "TTS timed out; reset the board before retrying");
         return ESP_ERR_TIMEOUT;
@@ -99,4 +102,43 @@ esp_err_t speech::synthesize(const char* phrase, std::span<std::int16_t> storage
 
     audio = {storage.first(captured_samples), PICOTTS_SAMPLE_FREQ_HZ};
     return ESP_OK;
+}
+
+}  // namespace
+
+esp_err_t speech::synthesize(const char* phrase, std::span<std::int16_t> storage, PcmAudio& audio)
+{
+    if (!phrase) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    const auto text_bytes = std::strlen(phrase) + 1;
+    if (text_bytes > kMaxTextBytes) {
+        return ESP_ERR_INVALID_SIZE;
+    }
+    return capture(phrase, text_bytes, storage, audio);
+}
+
+esp_err_t speech::synthesize(const char* phrase, std::span<std::int16_t> storage,
+                             PcmAudio& audio, SynthesisConfig config)
+{
+    if (!phrase || !config.valid() || std::strchr(phrase, '<')) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (config.pitch_percent == 100 && config.rate_percent == 100 && config.gain_percent == 100) {
+        return synthesize(phrase, storage, audio);
+    }
+    if (std::strlen(phrase) >= kMaxTextBytes) {
+        return ESP_ERR_INVALID_SIZE;
+    }
+
+    // Pico starts at volume level 50, while </volume> restores level 100.
+    // Send an explicit level-50 command at the end for subsequent plain text.
+    std::array<char, kMaxRequestBytes> request{};
+    const int count = std::snprintf(request.data(), request.size(), kProsodyFormat,
+                                    config.pitch_percent, config.rate_percent,
+                                    config.gain_percent / 2, phrase);
+    if (count < 0 || static_cast<std::size_t>(count) >= request.size()) {
+        return ESP_ERR_INVALID_SIZE;
+    }
+    return capture(request.data(), static_cast<std::size_t>(count) + 1, storage, audio);
 }

@@ -371,6 +371,67 @@ command wrote and hash-verified the TinyStories update. USB logs showed
 both endpoints for each channel and the user confirmed 0% on the left
 and 100% on the right on the physical OLED.
 
+### PicoTTS voice preset evaluation
+
+**Scope** — Render one fixed phrase with eight PicoTTS configurations in
+the opt-in firmware. See the [samples and methods](../sample/README.md).
+
+**Host** — The eight WAV receiver tests passed with
+`PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p 'test_*.py'`.
+The WAV header, BOOT, potentiometer and panel tests passed with the
+C++20 compile and run commands above. The TinyStories test passed with
+the [pinned assets and host command](../README.md#try-offline-text-generation)
+using the macOS SDK C++ headers. The Topic Selection host test passed
+from the isolated `feature/mvp1-topic-selection` snapshot.
+
+```sh
+topic_src="$PWD/build/voice-topic-source"
+c++ -isystem "$SDK_CPP_HEADERS" -std=c++20 -Wall -Wextra -Werror -I "$topic_src/main" \
+  "$topic_src/tests/topic_selection_test.cpp" "$topic_src/main/display/menu_screen.cpp" \
+  "$topic_src/main/display/oled_text.cpp" "$topic_src/main/text/text_generator.cpp" \
+  -o build/host/voice-topic_selection_test
+build/host/voice-topic_selection_test
+```
+
+**Target** — ESP-IDF 5.5.1 with the pinned PicoTTS checkout built the
+1,826,848-byte preset app using the [experiment command](../sample/README.md#reproduce)
+and the offline checkout option. After the final synthesis adjustment,
+`IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B build/baseline build`
+and `IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B build/llm build`
+passed with the existing profile configuration and produced 1,922,112-byte
+and 2,998,048-byte apps. An isolated TinyStories build of the Topic
+Selection branch with the shared synthesis and WAV changes linked
+successfully.
+
+**On device** — Flashing the preset app with `esptool write_flash
+@flash_app_args` verified the written image hash. The documented USB
+capture command passed and saved eight 16 kHz mono PCM16 WAVs with
+distinct PCM hashes. The [evaluation report](../sample/README.md)
+records the timing, gain and pitch controls, heap snapshots and the
+nine rail samples in Giant.
+
+A disposable Topic Selection build drove scripted switch and quadrature
+samples into the regular panel input handler. On ESP32-S3, TinyStories
+and PicoTTS prepared Water and Air phrases, the topic switch refilled
+the queue, and I²S completed playback of both topics. Repeat played
+the same Air phrase. The standard WAV request returned all 26,240
+frames for that repeat over native USB. These checks cover the topic,
+queue, PCM and I²S paths with scripted inputs.
+
+The original app partition was backed up before testing and restored with
+the following command. The flash hash matched. The board rebooted into
+`03e62c7` and generated two Water phrases. That original image logged a
+task-watchdog warning while PicoTTS rendered the first phrase and
+continued preparing speech.
+
+```sh
+python -m esptool --chip esp32s3 -p "$PORT" -b 460800 --before usb_reset \
+  --after watchdog_reset write_flash --flash_mode dio --flash_freq 40m \
+  --flash_size 16MB 0x10000 build/voice-presets-original-app.bin
+```
+
+**Next action** — Compare the eight local WAVs in a listening session.
+
 ## Future milestones
 
 These are proposed scopes. Each needs explicit approval to become active.
