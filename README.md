@@ -1,9 +1,64 @@
 # VOX-01
 
-VOX-01 is a Eurorack speech synthesis and vocoder project. Start with
-[AGENTS.md](AGENTS.md) for contribution guidance or
-[PLAN.md](docs/PLAN.md) for current scope and verification status.
-See the [MVP1 wiring map](docs/MVP1-WIRING.md) for the soldered prototype.
+VOX-01 is a standalone generative speech instrument **designed for Eurorack**.
+The idea is to turn short, evocative phrases into playable musical material,
+with local text generation, speech synthesis, and eventually vocoder processing.
+
+In the intended workflow, the musician chooses a topic and a direction
+(Sensation, Memory, or Question), previews the next phrase on the OLED, and
+triggers its playback. A prepared-phrase queue
+keeps generation and synthesis off the trigger-to-sound path. The planned
+panel provides live Speed, Tone and Volume, Repeat and Voice controls, a menu
+encoder, clock/trigger/CV inputs, and an End of Phrase output.
+
+## Panel concept
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/vox-01-panel-concept.jpg" width="300" alt="VOX-01 black Eurorack front-panel concept render with OLED, knobs, encoder, buttons and jacks"></td>
+    <td align="center"><img src="docs/images/vox-01-panel-layout.svg" width="300" alt="Proportional 14 HP faceplate sketch with 34.4 by 24 mm OLED aperture"></td>
+  </tr>
+  <tr>
+    <td align="center">Concept render</td>
+    <td align="center">Preliminary dimensional layout</td>
+  </tr>
+</table>
+
+Proposed **14 HP / 3U** front panel: 70.8 × 128.5 mm, with a
+**34.4 × 24 mm** OLED aperture. The images show the intended panel, not a
+photograph of assembled hardware or a fabrication drawing. Actual component
+mounting dimensions, PCB clearances, and electrical interfaces remain to be
+verified. DEV-01 is a USB-powered, solderable prototype; unimplemented
+Eurorack jacks must remain disconnected.
+
+## How it works
+
+```mermaid
+flowchart TD
+    G["Topic phrases: built-in or local TinyStories"] --> T["PicoTTS: offline speech synthesis"]
+    T --> Q["Prepared phrase FIFO: text + PCM in PSRAM"]
+    Q --> O["SH1106 OLED: menu and readiness"]
+    Q --> P["Playback"]
+    B["Trigger / BOOT / Repeat"] --> P
+    P --> I["I2S / PCM5102A"]
+    I --> A["Analog line out"]
+    M["EC11 topic selection"] --> G
+    C["Planned: clock and protected CV"] -.-> P
+    D["Planned: Speed, Tone and vocoder DSP"] -.-> P
+    P -.-> E["Planned: End of Phrase output"]
+```
+
+**Working prototype:** ESP32-S3 (N16R8), SH1106 OLED, PCM5102A line playback,
+offline PicoTTS, a two-entry prepared-phrase FIFO and an optional TinyStories
+text-generation experiment. The soldered MVP1 panel adds Trigger, Repeat,
+Voice, an EC11 encoder, and Speed and Chaos potentiometers. The OLED shows
+topic selection and phrase readiness. The controls and ADC readings also
+appear in the USB log. Conditioned Eurorack I/O, vocoder processing and
+rack power are planned.
+
+- [Product concept](docs/CONCEPT.md) · [Architecture](docs/ARCHITECTURE.md)
+- [MVP1 wiring map](docs/MVP1-WIRING.md) · [Panel and controls](docs/PANEL-CONTROLS.md) · [BOM](hardware/BOM/README.md) · [KiCad wiring design](hardware/KiCad/README.md)
+- [Implementation plan and verification](docs/PLAN.md) · [Contribution guidance](AGENTS.md)
 
 ## Set up ESP-IDF
 
@@ -70,12 +125,13 @@ The first managed build fetches the PicoTTS dependency pinned in
 [`main/idf_component.yml`](main/idf_component.yml).
 [PicoTTS source and voice notice](https://github.com/DiUS/esp-picotts/blob/4ff043750e937587194a5cfc7c8b1bfe494183ae/pico/lib/NOTICE)
 
-1. Wait until the OLED shows a phrase. The board prepares up to two
-   phrases at startup. Press BOOT to play the preview through the
+1. Wait until the OLED shows at least `1 PHRASE READY`. Press Trigger
+   or BOOT to play the oldest ready phrase through the
    [PCM5102A](components/pcm5102a.md#vox-01-wiring). Both a tap and a hold
-   request one playback. The display advances after playback.
+   on BOOT request one playback.
 2. Close the serial monitor with **Ctrl+]** to free the port. Leave the
-   board powered so the last played phrase remains in PSRAM.
+   board powered and keep the topic selected so the last played phrase
+   remains in PSRAM.
 3. In the activated ESP-IDF shell, download to a new file and open it on macOS.
 
 ```sh
@@ -85,32 +141,35 @@ open phrase.wav
 
 The Python helper uses pyserial, which is available in the ESP-IDF
 environment. For a port that resets when opened, start the utility with
-`--wait` and press BOOT after a phrase appears. The WAV always contains
-the last phrase selected for playback.
+`--wait` and press BOOT after a phrase becomes ready. The WAV contains
+the most recent playback for the selected topic.
 
 ```sh
 python scripts/fetch_wav.py --wait /dev/cu.YOUR_BOARD_PORT phrase.wav
 ```
 
-## Play the rendered phrase through PCM5102A
+## Select a topic and play through PCM5102A
 
-Use the DAC jack with your line input. BOOT plays the oldest prepared
-phrase. The board immediately starts preparing a replacement in the
-background while the current phrase plays. If the screen shows
-`PREPARING SPEECH`, wait for the next preview and press again.
+Use the DAC jack with your line input. Rotate the EC11 to move between
+Voice, Topic and Direction. With Topic highlighted, tap the encoder to
+open the topic grid. Turn through the 16 topics in row order, from Water
+to Void. Passing the middle switches pages in either direction. Tap to
+confirm or hold for one second to cancel. Voice and Direction display their
+fixed MVP1 values.
+
+After a topic change, Trigger and BOOT play from the new queue as soon as
+the first phrase is ready. A phrase already playing finishes. Repeat
+replays the last phrase played since the topic was selected. If the screen
+shows `GENERATING`, wait for a ready phrase. Play requests during playback
+or a WAV download are ignored.
 
 ## Try offline text generation
 
-The optional ESP32-S3 build runs TinyStories 260K locally. It opens a
-story with `The little bird` at boot and prepares each continuation with
-its speech audio before it enters the queue. Reset the board to start a
-fresh story.
-
-The model has a 128-token window with up to 32 tokens reserved for the next
-sentence. It drops whole old sentences as needed. The OLED preview still
-fits in 60 characters. The serial log reports the seed, setup and
-inference times, history length and eviction, throughput and free heap.
-Finish a WAV download before requesting another sentence.
+The optional ESP32-S3 build runs TinyStories 260K locally. Each phrase
+starts with a prompt for the selected topic. The regular build uses three
+short English lines per topic. Those lines also serve as a fallback in
+the TinyStories build. The serial log reports each prepared phrase and the
+model's setup time, inference time, throughput and free heap.
 
 From the activated ESP-IDF environment, download the pinned assets into the
 ignored build directory. CMake verifies both hashes when configured.
@@ -131,7 +190,8 @@ experiment, set `-D VOX_LLM_ASSETS=` to clear the cached setting.
 ```sh
 mkdir -p build/host
 c++ -std=c++20 -O3 -Wall -Wextra -Werror -I main \
-  tests/tinystories_test.cpp main/text/tinystories.cpp -o build/host/tinystories_test
+  tests/tinystories_test.cpp main/text/tinystories.cpp main/text/text_generator.cpp \
+  -o build/host/tinystories_test
 build/host/tinystories_test build/llm-assets/stories260K.bin build/llm-assets/tok512.bin
 ```
 
@@ -141,12 +201,12 @@ build/host/tinystories_test build/llm-assets/stories260K.bin build/llm-assets/to
    PSRAM matching the [module capacity](docs/ARCHITECTURE.md#hardware-baseline),
    and nonzero available internal and PSRAM heap. If PSRAM initialization
    fails, check the module marking and octal settings in `sdkconfig`.
-2. Verify the OLED shows `VOX-01` and a readable multiline phrase. Check
-   orientation, left edge and word breaks. If blank, read the probe error
-   in the serial log, check the wiring and address, and reset after fixing it.
-3. Wait for a preview, then press BOOT and confirm that the matching phrase
-   plays. Check that the OLED moves to the next prepared phrase after
-   playback. Repeat at a pace that lets the queue refill.
+2. Verify the OLED shows `VOX-01` and a readable menu. Check orientation and
+   the selection highlight. If blank, read the probe error in the serial log,
+   check the wiring and address, and reset after fixing it.
+3. Wait for a ready phrase, then press BOOT and compare playback with the
+   phrase text in the USB log. Check that the ready count refills. For panel
+   controls and topic changes, follow the [MVP1 checks](docs/MVP1-WIRING.md#проверка-органов-управления).
 
 Record observed results in [PLAN.md](docs/PLAN.md). The instructions follow
 the pinned ESP-IDF guide and the project's configuration. A successful local

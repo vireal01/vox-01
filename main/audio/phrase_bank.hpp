@@ -5,6 +5,7 @@
 #include "esp_err.h"
 #include "pcm_audio.hpp"
 #include "text/tinystories.hpp"
+#include "text/topic.hpp"
 
 namespace phrase_bank {
 
@@ -14,12 +15,14 @@ struct PreparedPhrase {
     std::uint32_t id = 0;
 };
 
-// Call from the app task. Start warming up two entries at boot.
+// App-task API. Start warming up two entries for the default topic.
 esp_err_t start();
-const PreparedPhrase* preview();
+bool select_topic(topics::Topic topic);
+std::size_t ready_count();
 
 // Take the oldest ready entry and request its replacement. A returned
-// phrase remains valid until the next successful take.
+// phrase remains valid until release_current() or the next successful take.
 const PreparedPhrase* take_next();
+void release_current();
 
 }  // namespace phrase_bank

@@ -2,7 +2,7 @@
 
 #include <array>
 #include <cinttypes>
-#include <cstdio>
+#include <mutex>
 
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -12,61 +12,106 @@
 #include "freertos/task.h"
 #include "speech_synthesizer.hpp"
 #include "text/text_generator.hpp"
+#include "topic_fifo.hpp"
 
 namespace {
 
 constexpr char kTag[] = "phrase_bank";
-constexpr std::size_t kReadyCount = 2;
-constexpr std::size_t kSlotCount = kReadyCount + 1;
-constexpr std::size_t kPcmBytes = kSlotCount * speech::kMaxSamples * sizeof(std::int16_t);
 
 struct Slot {
     phrase_bank::PreparedPhrase phrase;
     std::span<std::int16_t> storage;
 };
 
+phrase_bank::TopicFifo<Slot*> ready;
+constexpr std::size_t kReadyCount = decltype(ready)::kCapacity;
+constexpr std::size_t kSlotCount = kReadyCount + 1;
+constexpr std::size_t kPcmBytes = kSlotCount * speech::kMaxSamples * sizeof(std::int16_t);
+
+std::mutex ready_mutex;
 std::array<Slot, kSlotCount> slots;
-QueueHandle_t ready = nullptr;
 QueueHandle_t reusable = nullptr;
 TaskHandle_t producer = nullptr;
-Slot* current = nullptr;  // App task only. Retained for playback and WAV export.
+Slot* current = nullptr;  // App task only. Retained for playback, Repeat and WAV export.
+
+void recycle(Slot* slot)
+{
+    xQueueSend(reusable, &slot, 0);
+}
 
 void produce(void*)
 {
-    const auto samples = text_generator::sample_phrases();
-    std::size_t sample_index = 0;
+    phrase_bank::Selection previous{};
+    std::size_t sequence = 0;
     std::uint32_t id = 0;
     for (;;) {
-        ulTaskNotifyTake(pdFALSE, portMAX_DELAY);
-        Slot* slot = nullptr;
-        xQueueReceive(reusable, &slot, portMAX_DELAY);
-
-        const auto started = esp_timer_get_time();
-        ESP_LOGI(kTag, "Preparing phrase %" PRIu32, id + 1);
-        slot->phrase.text = text_generator::generate_phrase();
-        if (!slot->phrase.text.front()) {
-            std::snprintf(slot->phrase.text.data(), slot->phrase.text.size(), "%s", samples[sample_index]);
-            sample_index = (sample_index + 1) % samples.size();
-        }
-
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
         for (;;) {
-            const esp_err_t err = speech::synthesize(slot->phrase.text.data(), slot->storage,
-                                                      slot->phrase.audio);
-            if (err == ESP_OK) {
-                break;
+            Slot* slot = nullptr;
+            phrase_bank::Selection selection;
+            {
+                const std::lock_guard lock(ready_mutex);
+                if (ready.size() == kReadyCount || xQueueReceive(reusable, &slot, 0) != pdTRUE) {
+                    break;
+                }
+                selection = ready.selection();
             }
-            ESP_LOGW(kTag, "Speech preparation failed: %s", esp_err_to_name(err));
-            if (err == ESP_ERR_INVALID_SIZE) {
-                std::snprintf(slot->phrase.text.data(), slot->phrase.text.size(), "%s", samples.front());
-            }
-            vTaskDelay(pdMS_TO_TICKS(1000));
-        }
 
-        slot->phrase.id = ++id;
-        ESP_LOGI(kTag, "Prepared phrase %" PRIu32 " in %" PRId64 " ms (%zu frames): %s",
-                 id, (esp_timer_get_time() - started) / 1000,
-                 slot->phrase.audio.samples.size(), slot->phrase.text.data());
-        xQueueSend(ready, &slot, portMAX_DELAY);
+            if (selection != previous) {
+                sequence = 0;
+                previous = selection;
+            }
+
+            const auto started = esp_timer_get_time();
+            const auto name = topics::name(selection.topic);
+            ESP_LOGI(kTag, "Preparing %.*s phrase", static_cast<int>(name.size()), name.data());
+            auto& phrase = slot->phrase;
+            phrase.text = text_generator::generate_phrase(selection.topic);
+            const auto fallback = text_generator::fallback_phrase(selection.topic, sequence);
+            if (!phrase.text.front()) {
+                phrase.text = fallback;
+            }
+
+            {
+                const std::lock_guard lock(ready_mutex);
+                if (selection != ready.selection()) {
+                    recycle(slot);
+                    continue;
+                }
+            }
+
+            esp_err_t err = speech::synthesize(phrase.text.data(), slot->storage, phrase.audio);
+            if (err == ESP_ERR_INVALID_SIZE && phrase.text != fallback) {
+                phrase.text = fallback;
+                err = speech::synthesize(phrase.text.data(), slot->storage, phrase.audio);
+            }
+            if (err != ESP_OK) {
+                ESP_LOGW(kTag, "Speech preparation failed: %s", esp_err_to_name(err));
+                recycle(slot);
+                // The retry delay may be interrupted by a topic change.
+                ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1000));
+                continue;
+            }
+
+            phrase.id = ++id;
+            // Keep log data local before the app can consume and recycle the slot.
+            const auto prepared = phrase;
+            bool published;
+            {
+                const std::lock_guard lock(ready_mutex);
+                published = ready.publish(selection, slot);
+                if (!published) {
+                    recycle(slot);
+                }
+            }
+            if (published) {
+                ++sequence;
+                ESP_LOGI(kTag, "Prepared %.*s phrase %" PRIu32 " in %" PRId64 " ms (%zu frames): %s",
+                         static_cast<int>(name.size()), name.data(), prepared.id,
+                         (esp_timer_get_time() - started) / 1000,
+                         prepared.audio.samples.size(), prepared.text.data());
+            }
+        }
     }
 }
 
@@ -78,33 +123,22 @@ esp_err_t phrase_bank::start()
     if (!storage) {
         return ESP_ERR_NO_MEM;
     }
-    ready = xQueueCreate(kReadyCount, sizeof(Slot*));
     reusable = xQueueCreate(kSlotCount, sizeof(Slot*));
-    if (ready && reusable) {
+    if (reusable) {
         auto* next_storage = storage;
         for (auto& slot : slots) {
             slot.storage = {next_storage, speech::kMaxSamples};
             next_storage += speech::kMaxSamples;
-            auto* entry = &slot;
-            xQueueSend(reusable, &entry, 0);
+            recycle(&slot);
         }
         const BaseType_t core = configNUMBER_OF_CORES > 1 ? 1 - xPortGetCoreID() : tskNO_AFFINITY;
         if (xTaskCreatePinnedToCore(produce, "vox_prepare", 6144, nullptr, tskIDLE_PRIORITY + 1,
                                     &producer, core) == pdPASS) {
             ESP_LOGI(kTag, "Preparing %zu phrases with %zu B of PCM storage in PSRAM",
                      kReadyCount, kPcmBytes);
-            for (std::size_t i = 0; i < kReadyCount; ++i) {
-                xTaskNotifyGive(producer);
-            }
+            xTaskNotifyGive(producer);
             return ESP_OK;
         }
-    }
-
-    if (ready) {
-        vQueueDelete(ready);
-        ready = nullptr;
-    }
-    if (reusable) {
         vQueueDelete(reusable);
         reusable = nullptr;
     }
@@ -112,22 +146,48 @@ esp_err_t phrase_bank::start()
     return ESP_ERR_NO_MEM;
 }
 
-const phrase_bank::PreparedPhrase* phrase_bank::preview()
+bool phrase_bank::select_topic(topics::Topic topic)
 {
-    Slot* slot = nullptr;
-    return ready && xQueuePeek(ready, &slot, 0) == pdPASS ? &slot->phrase : nullptr;
+    if (!producer) {
+        return false;
+    }
+    {
+        const std::lock_guard lock(ready_mutex);
+        if (!ready.select(topic, recycle)) {
+            return false;
+        }
+    }
+    xTaskNotifyGive(producer);
+    return true;
+}
+
+std::size_t phrase_bank::ready_count()
+{
+    const std::lock_guard lock(ready_mutex);
+    return ready.size();
 }
 
 const phrase_bank::PreparedPhrase* phrase_bank::take_next()
 {
     Slot* slot = nullptr;
-    if (!ready || xQueueReceive(ready, &slot, 0) != pdPASS) {
+    {
+        const std::lock_guard lock(ready_mutex);
+        slot = ready.take();
+    }
+    if (!slot) {
         return nullptr;
     }
-    if (current) {
-        xQueueSend(reusable, &current, 0);
-    }
+    release_current();
     current = slot;
     xTaskNotifyGive(producer);
     return &slot->phrase;
+}
+
+void phrase_bank::release_current()
+{
+    if (current) {
+        recycle(current);
+        current = nullptr;
+        xTaskNotifyGive(producer);
+    }
 }

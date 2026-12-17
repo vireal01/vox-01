@@ -13,7 +13,7 @@ constexpr std::size_t kFramesPerBlock = 128;
 constexpr std::size_t kDmaBlocks = 4;
 constexpr std::uint32_t kWriteTimeoutMs = 250;
 
-// Only the app task calls this module, so staging does not need a lock.
+// The app initializes the channel before the playback task uses this staging buffer.
 i2s_chan_handle_t output = nullptr;
 std::array<std::int32_t, 2 * kFramesPerBlock> stereo{};
 
