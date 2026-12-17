@@ -236,8 +236,39 @@ int tinystories::Model::sample(std::uint32_t& seed, bool starts_sentence, bool a
     return top.front() >= 0 ? top.front() : kEos;
 }
 
+bool tinystories::Model::append_prompt(Story& story, std::string_view prompt) const
+{
+    // Match printable vocabulary pieces from the start of the prompt. The
+    // tokenizer represents a leading space even for the first visible word.
+    Phrase input{};
+    if (prompt.size() >= input.size()) {
+        return false;
+    }
+    input.front() = ' ';
+    std::copy(prompt.begin(), prompt.end(), input.begin() + 1);
+    std::string_view remaining{input.data(), prompt.size() + 1};
+    while (!remaining.empty()) {
+        int best = 0;
+        std::size_t length = 0;
+        for (int token = kFirstTextToken; token < kVocab; ++token) {
+            const auto piece = pieces_[token];
+            if (piece.size() > length && remaining.starts_with(piece)) {
+                best = token;
+                length = piece.size();
+            }
+        }
+        if (!length || story.size_ >= kContext - kMaxTurnTokens) {
+            return false;
+        }
+        story.tokens_[story.size_++] = best;
+        remaining.remove_prefix(length);
+    }
+    return true;
+}
+
 tinystories::Generation tinystories::Model::generate(Story& story, std::uint32_t seed,
-                                                    void (*between_tokens)())
+                                                    void (*between_tokens)(),
+                                                    std::string_view opening_prompt)
 {
     Generation result;
     if (!embedding_) {
@@ -249,8 +280,14 @@ tinystories::Generation tinystories::Model::generate(Story& story, std::uint32_t
     const bool opening = next.size_ == 0;
     if (opening) {
         next.tokens_[next.size_++] = kBos;
-        std::copy(std::begin(kPrompt), std::end(kPrompt), next.tokens_.begin() + next.size_);
-        next.size_ += std::size(kPrompt);
+        if (opening_prompt.empty()) {
+            opening_prompt = "The little bird";
+            std::copy(std::begin(kPrompt), std::end(kPrompt), next.tokens_.begin() + next.size_);
+            next.size_ += std::size(kPrompt);
+        } else if (opening_prompt.size() >= result.phrase.size() - 1 ||
+                   !append_prompt(next, opening_prompt)) {
+            return result;
+        }
     }
 
     // Keep BOS and evict whole sentences to leave room for the next turn.
@@ -268,10 +305,9 @@ tinystories::Generation tinystories::Model::generate(Story& story, std::uint32_t
     const int context = next.size_;
     result.context = context;
 
-    constexpr std::string_view prompt = "The little bird";
-    const std::size_t opening_length = opening ? prompt.size() : 0;
+    const std::size_t opening_length = opening ? opening_prompt.size() : 0;
     if (opening) {
-        std::copy(prompt.begin(), prompt.end(), result.phrase.begin());
+        std::copy(opening_prompt.begin(), opening_prompt.end(), result.phrase.begin());
     }
     std::size_t length = opening_length;
     std::array<std::size_t, kMaxTurnTokens> token_ends{};

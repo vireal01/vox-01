@@ -190,7 +190,7 @@ awkward grammar remaining in model output.
 **Approved scope** — Play the finished PicoTTS mono PCM buffer through
 PCM5102A using the reserved I²S GPIOs, with USB WAV export for the same
 render. This is the local playback slice of M3. See the [DAC wiring](../components/pcm5102a.md)
-and [playback steps](../README.md#play-the-rendered-phrase-through-pcm5102a).
+and [playback steps](../README.md#select-a-topic-and-play-through-pcm5102a).
 
 **Acceptance** — A long BOOT press renders and plays the displayed phrase
 through the DAC. The last render is still downloadable as a WAV.
@@ -370,6 +370,42 @@ bytes, TinyStories 2,997,760 bytes). The same `write_flash @flash_app_args`
 command wrote and hash-verified the TinyStories update. USB logs showed
 both endpoints for each channel and the user confirmed 0% on the left
 and 100% on the right on the physical OLED.
+
+### MVP1 topic selection — checked on device
+
+**Scope** — Select one of 16 topics with the EC11. Confirming a new topic
+refills the two-entry prepared-phrase FIFO. Current audio completes, and
+Trigger and Repeat use the new selection. The OLED shows the ready count.
+
+**Host** — The four existing control, ADC and WAV header tests passed
+using the C++20 commands above. All eight WAV receiver tests passed with
+`PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v`.
+The [TinyStories host test](../README.md#try-offline-text-generation)
+passed with the pinned assets, including a prompt for each topic.
+The menu, hold, and FIFO revision checks passed with sanitizers using
+the same macOS SDK include path.
+
+```sh
+c++ -isystem "$SDK_CPP_HEADERS" -std=c++20 -Wall -Wextra -Werror \
+  -fsanitize=address,undefined -fno-sanitize-recover=all -I main \
+  tests/topic_selection_test.cpp main/display/menu_screen.cpp \
+  main/display/oled_text.cpp main/text/text_generator.cpp -o build/host/topic_selection_test
+build/host/topic_selection_test
+```
+
+**Target** — Both ESP-IDF v5.5.1 profiles passed with the pinned PicoTTS
+checkout and the build command recorded under the MVP1 panel check.
+The baseline is 1,930,768 bytes and TinyStories is 3,007,168 bytes.
+The TinyStories profile has 138,560 bytes free in the 3 MiB app partition.
+
+**On device** — Flashed the full TinyStories image built from `03e62c7`
+on the ESP32-S3. `esptool` verified the flash data hash. The USB log
+confirmed app version `03e62c7`, 8 MiB PSRAM, the SH1106 first frame and
+MVP1 controls initialization. TinyStories and PicoTTS prepared two Water
+phrases in 6.071 s and 4.706 s. The user tested the build on the connected
+panel and reported that it worked. The
+[MVP1 panel checks](MVP1-WIRING.md#проверка-органов-управления) list the
+individual scenarios for repeatable device testing.
 
 ## Future milestones
 

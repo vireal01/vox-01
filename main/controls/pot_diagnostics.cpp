@@ -8,6 +8,7 @@
 #include "esp_adc/adc_oneshot.h"
 #include "esp_check.h"
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
 namespace {
@@ -85,7 +86,7 @@ struct Adc {
     }
 };
 
-void monitor(QueueHandle_t mailbox)
+void monitor()
 {
     Adc adc;
     if (adc.initialize() != ESP_OK) {
@@ -95,8 +96,8 @@ void monitor(QueueHandle_t mailbox)
     ESP_LOGI(kTag, "Speed and Chaos ADC ready (factory curve fitting)");
     std::array filters{pot::Filter(board::kPots[0].travel), pot::Filter(board::kPots[1].travel)};
     std::array<Reading, board::kPots.size()> readings{};
-    pot::Percentages current{};
-    pot::Percentages last{};
+    std::array<int, board::kPots.size()> current{};
+    auto last = current;
     bool initialized = false;
     std::array<bool, board::kPots.size()> read_failed{};
     auto sample_at = xTaskGetTickCount();
@@ -128,7 +129,6 @@ void monitor(QueueHandle_t mailbox)
         const bool changed = initialized && now - last_report >= kReportTicks &&
                              (pot::moved(current[0], last[0]) || pot::moved(current[1], last[1]));
         if (changed) {
-            xQueueOverwrite(mailbox, &current);
             last_report = now;
         }
         if (!initialized || changed) {
@@ -150,23 +150,17 @@ void monitor(QueueHandle_t mailbox)
     }
 }
 
-void run(void* context)
+void run(void*)
 {
-    monitor(static_cast<QueueHandle_t>(context));
+    monitor();
     vTaskDelete(nullptr);
 }
 
 }  // namespace
 
-QueueHandle_t pot::start_diagnostics()
+void pot::start_diagnostics()
 {
-    auto mailbox = xQueueCreate(1, sizeof(Percentages));
-    if (mailbox && xTaskCreate(run, "pot_adc", 4096, mailbox, tskIDLE_PRIORITY + 1, nullptr) == pdPASS) {
-        return mailbox;
+    if (xTaskCreate(run, "pot_adc", 4096, nullptr, tskIDLE_PRIORITY + 1, nullptr) != pdPASS) {
+        ESP_LOGE(kTag, "Could not start ADC task");
     }
-    if (mailbox) {
-        vQueueDelete(mailbox);
-    }
-    ESP_LOGE(kTag, "Could not start ADC task");
-    return nullptr;
 }

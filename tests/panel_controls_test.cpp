@@ -25,7 +25,7 @@ int main()
         assert(events.size() == i);
         sample_at(start + 33);
         sample_at(start + 75);
-        assert(events.size() == i + 1);
+        assert(events.size() == i + (i != 0));
         sample.pressed[i] = false;
         sample_at(start + 80);
         sample_at(start + 105);

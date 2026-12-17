@@ -1,10 +1,13 @@
 #include <cinttypes>
-#include <cstdio>
 
+#include "audio/dac_playback.hpp"
+#include "audio/phrase_bank.hpp"
 #include "board/board.hpp"
 #include "controls/boot_button.hpp"
 #include "controls/panel_controls.hpp"
 #include "controls/pot_diagnostics.hpp"
+#include "controls/topic_menu.hpp"
+#include "display/menu_screen.hpp"
 #include "esp_chip_info.h"
 #include "esp_flash.h"
 #include "esp_heap_caps.h"
@@ -15,8 +18,6 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
-#include "audio/dac_playback.hpp"
-#include "audio/phrase_bank.hpp"
 #include "transport/wav_serial.hpp"
 
 namespace {
@@ -24,7 +25,6 @@ namespace {
 constexpr char kTag[] = "vox01";
 constexpr char kPanelTag[] = "panel";
 constexpr auto kPanelSampleUs = 1000;
-constexpr auto kPanelMessageUs = 1'500'000;
 constexpr UBaseType_t kPanelQueueLength = 32;
 constexpr TickType_t kPollTicks = pdMS_TO_TICKS(10);
 constexpr TickType_t kDebounceTicks = pdMS_TO_TICKS(30);
@@ -55,18 +55,6 @@ void log_boot_diagnostics()
     ESP_LOGI(kTag, "Detected PSRAM: %zu bytes", psram_size);
 }
 
-void draw_preview(oled::Frame& frame, const phrase_bank::PreparedPhrase* phrase)
-{
-    frame = {};
-    oled::draw_wrapped(frame, 0, "VOX-01");
-    if (phrase) {
-        oled::draw_wrapped(frame, 2, phrase->text.data());
-        ESP_LOGI(kTag, "Preview %" PRIu32 ": %s", phrase->id, phrase->text.data());
-    } else {
-        oled::draw_wrapped(frame, 2, "Preparing speech");
-    }
-}
-
 void show_frame(Sh1106& display, const oled::Frame& frame)
 {
     const esp_err_t err = display.show(frame);
@@ -81,6 +69,7 @@ const char* panel_message(panel::Event event)
     case panel::Event::encoder_left: return "Encoder left";
     case panel::Event::encoder_right: return "Encoder right";
     case panel::Event::encoder_clicked: return "Encoder clicked";
+    case panel::Event::encoder_held: return "Encoder held";
     case panel::Event::trigger: return "Trigger pressed";
     case panel::Event::repeat: return "Repeat pressed";
     case panel::Event::voice: return "Voice pressed";
@@ -123,6 +112,33 @@ bool button_pressed()
     return gpio_get_level(board::kBootButton) == 0;
 }
 
+struct Playback {
+    TaskHandle_t app = xTaskGetCurrentTaskHandle();
+    QueueHandle_t requests = xQueueCreate(1, sizeof(const phrase_bank::PreparedPhrase*));
+};
+
+void play_phrases(void* context)
+{
+    const auto& playback = *static_cast<Playback*>(context);
+    for (;;) {
+        const phrase_bank::PreparedPhrase* phrase = nullptr;
+        if (xQueueReceive(playback.requests, &phrase, portMAX_DELAY) != pdTRUE) {
+            continue;
+        }
+        const auto started = esp_timer_get_time();
+        ESP_LOGI(kTag, "Playing phrase %" PRIu32 " (%zu frames): %s",
+                 phrase->id, phrase->audio.samples.size(), phrase->text.data());
+        const esp_err_t status = dac_playback::play(phrase->audio);
+        if (status == ESP_OK) {
+            ESP_LOGI(kTag, "I2S playback complete in %" PRId64 " ms",
+                     (esp_timer_get_time() - started) / 1000);
+        } else {
+            ESP_LOGW(kTag, "I2S playback failed: %s", esp_err_to_name(status));
+        }
+        xTaskNotifyGive(playback.app);
+    }
+}
+
 }  // namespace
 
 extern "C" void app_main()
@@ -155,17 +171,23 @@ extern "C" void app_main()
         ESP_LOGE(kTag, "Phrase bank unavailable: %s", esp_err_to_name(bank_status));
     }
 
-    const phrase_bank::PreparedPhrase* latest = nullptr;
-    const phrase_bank::PreparedPhrase* shown = nullptr;
-    oled::Frame frame{};
-    draw_preview(frame, nullptr);
-    if (bank_status != ESP_OK) {
-        frame = {};
-        oled::draw_wrapped(frame, 0, "VOX-01 Bank Error");
+    Playback playback;
+    const bool playback_ok = playback.requests &&
+        xTaskCreate(play_phrases, "vox_play", 4096, &playback, tskIDLE_PRIORITY + 3, nullptr) == pdPASS;
+    if (!playback_ok) {
+        if (playback.requests) {
+            vQueueDelete(playback.requests);
+        }
+        ESP_LOGE(kTag, "Playback task unavailable");
     }
 
+    menu::TopicMenu menu;
+    auto displayed_menu = menu;
+    std::size_t displayed_ready = phrase_bank::ready_count();
+    bool displayed_playing = false;
     Sh1106 display(board::kOled);
-    const esp_err_t display_status = display.initialize(frame);
+    const auto display_status = display.initialize(
+        oled::menu_frame(menu, displayed_ready, displayed_playing, bank_status == ESP_OK));
     if (display_status != ESP_OK) {
         ESP_LOGW(kTag, "OLED initialization failed: %s. Phrase output is available on serial.",
                  esp_err_to_name(display_status));
@@ -183,88 +205,72 @@ extern "C" void app_main()
     ESP_ERROR_CHECK(esp_timer_start_periodic(panel_timer, kPanelSampleUs));
     ESP_LOGI(kPanelTag, "MVP1 controls ready");
 
-    const auto pot_mailbox = pot::start_diagnostics();
-    static oled::Frame panel_frame{};
-    pot::Percentages knob_percent{};
-    std::string_view displayed_message;
-    std::int64_t panel_message_until = 0;
+    pot::start_diagnostics();
+    const phrase_bank::PreparedPhrase* latest = nullptr;
+    bool stale = false;
+    bool playing = false;
+    const auto discard_stale = [&] {
+        if (stale && !playing && !wav_serial::download_in_progress()) {
+            phrase_bank::release_current();
+            latest = nullptr;
+            stale = false;
+        }
+    };
+    const auto trigger = [&](bool repeat) {
+        if (!playback_ok || playing || wav_serial::download_in_progress()) {
+            return;
+        }
+        const auto* phrase = stale ? nullptr : latest;
+        if (!repeat) {
+            phrase = phrase_bank::take_next();
+        }
+        if (!phrase) {
+            ESP_LOGI(kTag, "%s", repeat ? "No phrase to repeat for this topic" : "No prepared phrase yet");
+            return;
+        }
+        latest = phrase;
+        stale = false;
+        playing = true;
+        xQueueSend(playback.requests, &phrase, 0);
+    };
+
     BootButton boot(button_pressed(), xTaskGetTickCount(), kDebounceTicks, kHoldTicks);
     for (;;) {
         vTaskDelay(kPollTicks);
-        wav_serial::poll(latest ? latest->audio : PcmAudio{});
+        if (ulTaskNotifyTake(pdTRUE, 0)) {
+            playing = false;
+        }
+        discard_stale();
 
-        const char* message = nullptr;
         for (UBaseType_t i = 0; i < kPanelQueueLength; ++i) {
             panel::Event event{};
             if (xQueueReceive(sampler.queue, &event, 0) != pdTRUE) {
                 break;
             }
-            message = panel_message(event);
-            ESP_LOGI(kPanelTag, "%s", message);
-        }
-
-        const auto* preview = phrase_bank::preview();
-        const bool preview_changed = preview != shown;
-        if (preview_changed) {
-            shown = preview;
-            draw_preview(frame, shown);
-        }
-
-        const auto now_us = esp_timer_get_time();
-        if (message) {
-            panel_message_until = now_us + kPanelMessageUs;
-            if (display_status == ESP_OK && displayed_message != message) {
-                displayed_message = message;
-                panel_frame = {};
-                oled::draw_wrapped(panel_frame, 0, "VOX-01");
-                oled::draw_wrapped(panel_frame, 2, message);
-                show_frame(display, panel_frame);
+            ESP_LOGI(kPanelTag, "%s", panel_message(event));
+            if (menu.handle(event) && phrase_bank::select_topic(menu.active())) {
+                stale = latest != nullptr;
+                discard_stale();
             }
-        } else if ((displayed_message.empty() || now_us >= panel_message_until) &&
-                   pot_mailbox && xQueueReceive(pot_mailbox, &knob_percent, 0) == pdTRUE) {
-            displayed_message = {};
-            panel_message_until = now_us + kPanelMessageUs;
-            if (display_status == ESP_OK) {
-                char knob_text[32];
-                std::snprintf(knob_text, sizeof(knob_text), "Speed %d%%\nChaos %d%%",
-                              knob_percent[0], knob_percent[1]);
-                panel_frame = {};
-                oled::draw_wrapped(panel_frame, 0, "VOX-01");
-                oled::draw_wrapped(panel_frame, 2, knob_text);
-                show_frame(display, panel_frame);
+            if (event == panel::Event::trigger || event == panel::Event::repeat) {
+                trigger(event == panel::Event::repeat);
             }
-        } else if (now_us >= panel_message_until) {
-            if ((panel_message_until != 0 || preview_changed) && display_status == ESP_OK) {
-                show_frame(display, frame);
-            }
-            panel_message_until = 0;
-            displayed_message = {};
         }
 
-        if (boot.update(button_pressed(), xTaskGetTickCount()) == BootAction::none) {
-            continue;
-        }
-        if (wav_serial::download_in_progress()) {
-            ESP_LOGI(kTag, "Finish downloading the current WAV before playing again");
-            continue;
+        if (boot.update(button_pressed(), xTaskGetTickCount()) != BootAction::none) {
+            trigger(false);
         }
 
-        const auto* next = phrase_bank::take_next();
-        if (!next) {
-            ESP_LOGI(kTag, "No prepared phrase yet");
-            continue;
-        }
+        const bool exportable = latest && (!stale || wav_serial::download_in_progress());
+        wav_serial::poll(exportable ? latest->audio : PcmAudio{});
 
-        latest = next;
-        const auto started = esp_timer_get_time();
-        ESP_LOGI(kTag, "Playing phrase %" PRIu32 " (%zu frames): %s",
-                 latest->id, latest->audio.samples.size(), latest->text.data());
-        const esp_err_t playback_status = dac_playback::play(latest->audio);
-        if (playback_status == ESP_OK) {
-            ESP_LOGI(kTag, "I2S playback complete in %" PRId64 " ms",
-                     (esp_timer_get_time() - started) / 1000);
-        } else {
-            ESP_LOGW(kTag, "I2S playback failed: %s", esp_err_to_name(playback_status));
+        const auto ready = phrase_bank::ready_count();
+        if (display_status == ESP_OK &&
+            (menu != displayed_menu || ready != displayed_ready || playing != displayed_playing)) {
+            show_frame(display, oled::menu_frame(menu, ready, playing, bank_status == ESP_OK));
+            displayed_menu = menu;
+            displayed_ready = ready;
+            displayed_playing = playing;
         }
     }
 }

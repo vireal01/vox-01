@@ -6,14 +6,14 @@ behavior and [PLAN.md](PLAN.md) tracks implementation and verification.
 ## Firmware today
 
 The ESP-IDF project lives at the repository root. One native C++ component
-under `main/` runs in the FreeRTOS main task.
+under `main/` runs the application and its FreeRTOS workers.
 
 | Source | Responsibility |
 | --- | --- |
-| [`main/main.cpp`](../main/main.cpp) | Boot diagnostics, BOOT polling, phrase selection and rendering orchestration. |
+| [`main/main.cpp`](../main/main.cpp) | Boot diagnostics, menu, playback and WAV orchestration. |
 | [`main/board/`](../main/board) | Board pin assignments and OLED bus settings. |
-| [`main/controls/`](../main/controls) | BOOT debounce and press duration, panel button debounce and EC11 quadrature decoding. |
-| [`main/display/`](../main/display) | SH1106 I²C driver, bitmap font and text layout. |
+| [`main/controls/`](../main/controls) | BOOT debounce and press duration, panel button debounce, EC11 quadrature decoding and topic navigation. |
+| [`main/display/`](../main/display) | SH1106 I²C driver, bitmap font and menu rendering. |
 | [`main/text/`](../main/text) | Built-in phrases and optional TinyStories inference. |
 | [`main/audio/`](../main/audio) | PicoTTS synthesis, prepared phrase FIFO and PCM5102A I²S playback. |
 | [`main/transport/`](../main/transport) | WAV formatting and debug export over UART0. |
@@ -26,52 +26,51 @@ with internal heap reserved for peripheral needs. The phrase bank
 allocates three PCM slots in PSRAM. Up to two slots contain ready
 phrases. The third lets the app retain the playing or most recent phrase
 while the producer fills a replacement. Each slot contains text and its
-mono PCM16 view. The producer owns a slot during synthesis and hands it
-to the app through a FIFO queue. A BOOT press consumes the head, signals
-refill and plays through I²S/DMA. The OLED shows the oldest ready phrase.
-An empty queue skips the trigger. Playback is monophonic and runs in the
-app task.
+mono PCM16 view. Trigger and BOOT consume the oldest ready slot and request
+a refill. Repeat reuses the most recent slot for the active selection.
+A dedicated monophonic I²S task plays each submitted buffer and signals
+completion. The app task continues to poll controls and refresh the menu.
+
+Only the app commits a topic. It increments the selection revision and
+recycles the pending FIFO entries in the same critical section used by the
+producer to publish. The producer snapshots the topic and revision before
+generation and checks the revision before synthesis and at publication.
+This also rejects a result from an earlier visit to the same topic. The
+bank refills to two entries and publishes each as soon as PicoTTS finishes.
 
 The Mac utility requests the most recent playback buffer with a serial
 command and decodes prefixed base64 lines separately from console logs.
-The app retains that slot until the next playback and keeps it stable
-during export.
+If the topic changes, the app releases the old slot when playback and
+any already-started WAV transfer finish. That slot is immediately
+ineligible for Repeat and new exports.
 
-For the [MVP1 panel check](MVP1-WIRING.md#проверка-органов-управления)
-ESP Timer samples six pulled-up inputs every millisecond. Debounced presses
-and complete EC11 quadrature cycles reach the app through a bounded queue.
-The app logs each drained event and temporarily shows the latest one on the
-OLED. It drains the queue between synchronous playback calls.
+ESP Timer samples the six [MVP1 panel inputs](MVP1-WIRING.md#проверка-органов-управления)
+every millisecond. Debounced button actions and complete EC11 quadrature
+cycles reach the app through a bounded queue. Encoder taps emit on release.
+Holds emit once after one second. The OLED shows menu selection and ready
+count. Control events are recorded on the serial console.
 
 The [MVP1 potentiometers](MVP1-WIRING.md#потенциометры-speed-и-chaos)
 use ADC1 oneshot and ESP32-S3 curve-fitting calibration at 6 dB for Speed
 and 2.5 dB for Chaos. A low-priority FreeRTOS task takes the median of five
 reads per channel every 20 ms, smooths voltage and applies
 separate calibrated limits and endpoint dead zones. It logs raw, mV and
-normalized readings and posts the latest changed percentages to the app. A
-saturated ADC channel holds its last valid position and logs a warning while
-the other channel continues to update.
-Button messages take priority on the OLED. The ADC task remains active during
-playback and phrase generation.
+normalized readings. A saturated ADC channel holds its last valid position
+and logs a warning while the other channel continues to update.
 
 ### Optional on-device text generation
 
 [The TinyStories generator](../main/text/tinystories.cpp) runs the pinned
-`stories260K` FP32 checkpoint with its 512-entry vocabulary, a 128-token
-context and a fixed English opening. It retains the tokens of the displayed
-sentences in RAM. TinyStories replays the recent story as input
-when preparing a new sentence. The window reserves up to 32 tokens for the
-next sentence and evicts whole old sentences when needed. Reset clears
-the story. The model was trained to continue children's stories.
-
-Each new sentence uses the OLED's printable characters and fits in 60
-bytes. The application preview and PicoTTS use the same sentence. A
-failed generation preserves the story and selects a built-in phrase.
+`stories260K` FP32 checkpoint with its 512-entry vocabulary and 128-token
+context. For the topic bank, each new phrase starts from an English prompt
+for the selected topic and fits in 60 bytes. The base build uses three
+built-in lines per topic. A failed TinyStories turn uses those same lines.
+The model's original story continuation API is exercised by the host test.
 
 A single FreeRTOS producer generates text and runs PicoTTS before
-publishing each pair. The bank requests two entries at boot and one
-replacement each time the app consumes an entry. On dual-core ESP32-S3
-the producer runs on the other core from the app task.
+publishing each pair. The bank requests two entries at boot and on topic
+changes, and one replacement each time the app consumes an entry. On
+dual-core ESP32-S3 the producer runs on the other core from the app task.
 
 The optional build embeds the checkpoint and tokenizer in application
 flash. Each generation copies the weights to aligned PSRAM and allocates

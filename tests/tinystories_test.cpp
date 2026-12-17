@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-#include "text/tinystories.hpp"
+#include "text/text_generator.hpp"
 
 namespace {
 
@@ -63,6 +63,15 @@ int main(int argc, char** argv)
         phrases.insert(phrase);
     }
     assert(phrases.size() >= 4);
+
+    for (std::size_t index = 0; index < topics::kNames.size(); ++index) {
+        const auto topic = static_cast<topics::Topic>(index);
+        const auto opening = text_generator::topic_opening(topic);
+        tinystories::Story topical;
+        const auto generated = model->generate(topical, 2026, nullptr, opening);
+        check_result(generated);
+        assert(std::string_view(generated.phrase.data()).starts_with(opening));
+    }
 
     tinystories::Story story;
     const auto first = model->generate(story, 2026);
