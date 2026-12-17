@@ -1,6 +1,10 @@
 #pragma once
 
+#include <array>
+
+#include "controls/potentiometer.hpp"
 #include "driver/gpio.h"
+#include "hal/adc_types.h"
 #include "display/sh1106.hpp"
 
 namespace board {
@@ -13,9 +17,35 @@ inline constexpr Sh1106::Config kOled{
     .alternate_address = 0x3d,
     .clock_hz = 100'000,
     .column_offset = 2,
+    .rotate_180 = true,
 };
 
 inline constexpr gpio_num_t kBootButton = GPIO_NUM_0;  // Active low, boot strap.
+inline constexpr gpio_num_t kEncoderA = GPIO_NUM_18;
+inline constexpr gpio_num_t kEncoderB = GPIO_NUM_21;
+inline constexpr gpio_num_t kEncoderSwitch = GPIO_NUM_47;
+inline constexpr gpio_num_t kTriggerButton = GPIO_NUM_11;
+inline constexpr gpio_num_t kRepeatButton = GPIO_NUM_12;
+inline constexpr gpio_num_t kVoiceButton = GPIO_NUM_13;
+inline constexpr std::array kPanelButtons{
+    kEncoderSwitch, kTriggerButton, kRepeatButton, kVoiceButton,
+};
+
+struct PotInput {
+    const char* name;
+    gpio_num_t gpio;
+    adc_channel_t channel;
+    adc_atten_t attenuation;
+    pot::Calibration travel;
+};
+
+inline constexpr auto kPotAdcUnit = ADC_UNIT_1;
+inline constexpr std::array kPots{
+    PotInput{"Speed", GPIO_NUM_1, ADC_CHANNEL_0, ADC_ATTEN_DB_6, {0, 990, 25, 25, true}},
+    PotInput{"Chaos", GPIO_NUM_2, ADC_CHANNEL_1, ADC_ATTEN_DB_2_5, {0, 1045, 25, 25, true}},
+};
+static_assert(kPots[0].travel.valid() && kPots[1].travel.valid());
+
 inline constexpr gpio_num_t kConsoleTx = GPIO_NUM_43;
 inline constexpr gpio_num_t kConsoleRx = GPIO_NUM_44;
 

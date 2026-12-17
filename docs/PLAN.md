@@ -254,7 +254,8 @@ plus a BOM and editable wiring design for a solderable, reworkable prototype.
 See [panel specification](PANEL-CONTROLS.md),
 [BOM](../hardware/BOM/README.md) and [KiCad](../hardware/KiCad/README.md).
 This design work does not advance the active milestone or mark M4/M6 complete;
-new GPIO assignments, bank selection, output events and DSP are not in firmware.
+bank selection, output events and DSP remain design work. The separate MVP1
+panel check below exercises the soldered inputs.
 
 **Design checks** — KiCad CLI 10.0.8 successfully exported an XML netlist;
 all 288 wired pins match the connection table (305 pins total including
@@ -273,6 +274,102 @@ pinouts, assemble the removable modules and input/output stages on solderable
 perfboard, verify power and signal levels without a patch, then implement
 controls and playback acceptance only upon approval of the implementation
 scope. Keep existing hardware/software baseline operational.
+
+## MVP1 panel input check — device verified
+
+**Scope** — Check left and right EC11 rotation, the encoder switch and
+Trigger, Repeat and Voice using the USB console and OLED. See the
+[wiring and checks](MVP1-WIRING.md). The panel diagnostic does not change
+the scope of the playback and Eurorack milestones.
+
+**Host** — `panel_controls_test` and `boot_button_test` passed after compiling
+and running each with the following commands. `SDK_CPP_HEADERS` is the
+macOS SDK C++ include path noted above.
+
+```sh
+c++ -isystem "$SDK_CPP_HEADERS" -std=c++20 -Wall -Wextra -Werror -I main "tests/$test.cpp" -o "build/host/$test"
+"build/host/$test"
+```
+
+**Target** — ESP-IDF v5.5.1 built both profiles with the pinned PicoTTS
+checkout and the following command. The TinyStories image was 2,979,456
+bytes and the baseline image was 1,903,568 bytes.
+
+```sh
+IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B "$OUT" -D "SDKCONFIG=$PWD/$OUT/sdkconfig" -D COMPONENTS=main -D "EXTRA_COMPONENT_DIRS=$PICO_CHECKOUT" -D "VOX_LLM_ASSETS=$LLM_ASSETS" build
+```
+
+`OUT` was `build/llm` with `LLM_ASSETS=$PWD/build/llm-assets` for TinyStories.
+It was `build/baseline` with an empty `LLM_ASSETS` for the baseline.
+
+**On device** — From `build/llm`, the command below wrote and verified the
+bootloader, partition table and app, then reset the ESP32-S3. The USB log
+showed OLED initialization, two prepared phrases and all six panel events.
+The user confirmed all six OLED messages, including both rotation directions.
+The analog playback and retrigger checks remain pending.
+
+```sh
+python -m esptool --chip esp32s3 -p "$PORT" -b 460800 --before usb_reset --after watchdog_reset write_flash @flash_args
+```
+
+### MVP1 OLED orientation
+
+The [MVP1 OLED](../components/sh1106-oled.md) uses a 180° rotation. Both
+panel and BOOT host tests still pass. The same ESP-IDF build commands
+above passed with images of 1,903,680 bytes for the baseline and 2,979,584
+bytes for TinyStories. The application was written and hash-verified on
+the ESP32-S3 with the following command from `build/llm`.
+
+```sh
+python -m esptool --chip esp32s3 -p "$PORT" -b 460800 --before usb_reset --after watchdog_reset write_flash @flash_app_args
+```
+
+The USB log confirmed the SH1106 responded at `0x3c` and accepted the
+rotation setup and first frame. The panel diagnostic started and the
+application logged a TinyStories preview. The user confirmed that the
+physical OLED is readable in the new orientation.
+
+### MVP1 Speed and Chaos ADC diagnostics
+
+**Scope** — Read the two [passive potentiometer circuits](MVP1-WIRING.md#потенциометры-speed-и-chaos)
+and show their percentages on movement. Audio parameter mapping remains future work.
+
+**Host** — `potentiometer_test`, `panel_controls_test` and `boot_button_test`
+passed using the host compile and run commands above. The new test covers
+independent limits, dead zones, clamping, smoothing and movement thresholds.
+
+**Target** — Both ESP-IDF v5.5.1 build commands above exited 0. The final
+baseline image is 1,921,792 bytes and the TinyStories image is 2,997,712 bytes.
+
+**Initial device sweep** — With both channels at 2.5 dB, USB ADC readings
+spanned 0–1,278 mV on Speed and 0–1,057 mV on Chaos. The user confirmed both
+percentages changed on the physical OLED. Speed reached the top of the
+nominal scale early, so the final configuration uses 6 dB for Speed and
+independent endpoint calibration. At the confirmed Speed stop the 6 dB
+samples settled around 0.99 V. Chaos settled around 1.05 V. Both low ends
+read 0 mV. Brief Speed samples reached full ADC scale during motion, so
+the final firmware reports saturation and holds the last valid position.
+These are ADC estimates. Comparison with a multimeter remains pending.
+
+**Final device image** — The application update used the `write_flash
+@flash_app_args` command recorded above. `esptool` verified the data hash.
+After the watchdog restart with both knobs at their upper stops, the USB
+log showed Speed at 989 mV (100%) and Chaos at 1,045 mV (100%).
+Independent sweeps on the final image reached 0–100% on both channels.
+Observed ADC ranges were 0–991 mV for Speed and 0–1,050 mV for Chaos.
+The user reported successful cold starts with both controls low, high
+and midway. The captured log contains the watchdog boot at the upper
+stops and the sweeps. Cold-start evidence is the user's observation.
+The analog check remains open until the voltage is checked against a
+meter and the intermittent Speed saturation is investigated.
+
+**Physical direction** — Inverted both normalized scales in the board
+configuration. The host tests above passed, including inverted endpoints
+and smoothing. Both target build commands exited 0 (baseline 1,921,840
+bytes, TinyStories 2,997,760 bytes). The same `write_flash @flash_app_args`
+command wrote and hash-verified the TinyStories update. USB logs showed
+both endpoints for each channel and the user confirmed 0% on the left
+and 100% on the right on the physical OLED.
 
 ## Future milestones
 

@@ -67,14 +67,16 @@ esp_err_t Sh1106::initialize(const oled::Frame& frame)
     ESP_RETURN_ON_ERROR(i2c_master_bus_add_device(bus_, &device_config, &device_),
                         kTag, "Register OLED");
 
-    constexpr std::uint8_t setup[] = {
+    const std::uint8_t segment_remap = config_.rotate_180 ? 0xa0 : 0xa1;
+    const std::uint8_t com_scan = config_.rotate_180 ? 0xc0 : 0xc8;
+    const std::uint8_t setup[] = {
         kCommand,
         0xae,        // Display off while configuring and writing the first frame.
         0x40,        // Display start line 0.
         0xa8, 0x3f,  // 64-row multiplex.
         0xd3, 0x00,  // Display offset 0.
-        0xa1,        // Reverse segment mapping.
-        0xc8,        // Reverse COM scan direction.
+        segment_remap,
+        com_scan,
         0xda, 0x12,  // Alternative COM pin layout.
         0xad, 0x8b,  // Enable SH1106 internal DC/DC converter.
         0x81, 0x80,  // Contrast.
@@ -88,7 +90,8 @@ esp_err_t Sh1106::initialize(const oled::Frame& frame)
     constexpr std::uint8_t display_on[] = {kCommand, 0xaf};
     ESP_RETURN_ON_ERROR(i2c_master_transmit(device_, display_on, sizeof(display_on), kTimeoutMs),
                         kTag, "Turn on OLED");
-    ESP_LOGI(kTag, "SH1106 setup and first frame sent");
+    ESP_LOGI(kTag, "SH1106 setup and first frame sent (rotation %u degrees)",
+             config_.rotate_180 ? 180U : 0U);
     return ESP_OK;
 }
 

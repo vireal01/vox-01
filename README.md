@@ -3,6 +3,7 @@
 VOX-01 is a Eurorack speech synthesis and vocoder project. Start with
 [AGENTS.md](AGENTS.md) for contribution guidance or
 [PLAN.md](docs/PLAN.md) for current scope and verification status.
+See the [MVP1 wiring map](docs/MVP1-WIRING.md) for the soldered prototype.
 
 ## Set up ESP-IDF
 

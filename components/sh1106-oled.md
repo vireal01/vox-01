@@ -6,6 +6,10 @@ show the selected phrase and render status. The SH1106 controller has
 align the visible panel. See the [driver](../main/display/sh1106.cpp)
 and the [SH1106 datasheet](https://resource.heltec.cn/download/oled/SH1106_V2.3.pdf).
 
+The [MVP1 board configuration](../main/board/board.hpp) sets a 180°
+rotation. The driver applies it at startup through the SH1106 segment
+remap and COM scan direction commands.
+
 ## Wiring
 
 | OLED | ESP32-S3 |
