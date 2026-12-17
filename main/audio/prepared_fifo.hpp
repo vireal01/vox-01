@@ -1,0 +1,122 @@
+#pragma once
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <utility>
+
+#include "pcm_audio.hpp"
+#include "text/tinystories.hpp"
+#include "text/topic.hpp"
+#include "voice_presets.hpp"
+
+namespace phrase_bank {
+
+struct Selection {
+    topics::Topic topic = topics::Topic::water;
+    voice::PresetId preset = voice::kDefaultPreset;
+    std::uint32_t revision = 0;
+    std::uint32_t topic_revision = 0;
+    bool operator==(const Selection&) const = default;
+};
+
+struct PreparedPhrase {
+    tinystories::Phrase text{};
+    PcmAudio audio{};
+    std::uint32_t id = 0;
+    Selection selection{};
+
+    bool matches(Selection active) const { return selection == active; }
+};
+
+struct PendingText {
+    tinystories::Phrase text{};
+    tinystories::Phrase fallback{};  // Optional backup for a fresh render.
+};
+
+// The caller serializes access and owns each PCM entry until publication succeeds.
+template <typename Entry>
+class PreparedFifo {
+public:
+    static constexpr std::size_t kCapacity = 2;
+
+    Selection selection() const { return selection_; }
+    std::size_t size() const { return size_; }
+    PendingText next_text() const { return pending_.front(); }
+
+    template <typename Invalidate>
+    bool select(topics::Topic topic, voice::PresetId preset, Invalidate invalidate)
+    {
+        if (selection_.topic == topic && selection_.preset == preset) {
+            return false;
+        }
+        const bool topic_changed = selection_.topic != topic;
+        selection_ = {topic, preset, selection_.revision + 1,
+                      selection_.topic_revision + topic_changed};
+        if (topic_changed) {
+            pending_ = {};
+            pending_count_ = 0;
+            while (size_ > 0) {
+                invalidate(take());
+            }
+        } else {
+            // Previously ready phrases come before text that was still waiting for PCM.
+            if (size_ > 0) {
+                std::move_backward(pending_.begin(), pending_.begin() + pending_count_,
+                                   pending_.begin() + pending_count_ + size_);
+            }
+            pending_count_ += size_;
+            std::size_t index = 0;
+            while (size_ > 0) {
+                pending_[index++] = {invalidate(take()), {}};
+            }
+            for (; index < pending_count_; ++index) {
+                pending_[index].fallback = {};
+            }
+        }
+        return true;
+    }
+
+    bool offer_text(Selection request, const tinystories::Phrase& text,
+                    const tinystories::Phrase& fallback = {})
+    {
+        if (request.topic_revision != selection_.topic_revision ||
+            size_ + pending_count_ == kCapacity || !text.front()) {
+            return false;
+        }
+        pending_[pending_count_++] = {text, request == selection_ ? fallback : tinystories::Phrase{}};
+        return true;
+    }
+
+    bool publish(Selection request, Entry entry)
+    {
+        if (request != selection_ || pending_count_ == 0) {
+            return false;
+        }
+        pending_.front() = std::exchange(pending_.back(), PendingText{});
+        --pending_count_;
+        entries_[size_++] = entry;
+        return true;
+    }
+
+    Entry take()
+    {
+        if (size_ == 0) {
+            return {};
+        }
+        const auto first = entries_.front();
+        entries_.front() = std::exchange(entries_.back(), Entry{});
+        --size_;
+        return first;
+    }
+
+private:
+    Selection selection_{};
+    std::array<Entry, kCapacity> entries_{};
+    std::array<PendingText, kCapacity> pending_{};
+    std::size_t size_ = 0;
+    std::size_t pending_count_ = 0;
+};
+
+}  // namespace phrase_bank

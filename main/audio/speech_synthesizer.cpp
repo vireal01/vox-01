@@ -8,6 +8,7 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
+#include "freertos/task.h"
 #include "picotts.h"
 #include "sdkconfig.h"
 
@@ -21,6 +22,7 @@ constexpr char kProsodyFormat[] =
     "%s</volume></speed></pitch><volume level=\"50\">";
 constexpr auto kMaxRequestBytes = kMaxTextBytes + sizeof(kProsodyFormat);
 constexpr EventBits_t kCaptureDone = 1;
+constexpr std::size_t kSamplesBetweenYields = 2048;
 static_assert(CONFIG_PICOTTS_INPUT_QUEUE_SIZE >= kMaxTextBytes);
 static_assert(sizeof(std::int16_t) * 8 == PICOTTS_SAMPLE_BITS);
 
@@ -33,21 +35,31 @@ std::span<std::int16_t> target;
 // The PicoTTS task owns these fields while capturing is set. The producer
 // task reads the results only after the completion event has been signaled.
 std::size_t captured_samples = 0;
+std::size_t samples_since_yield = 0;
 bool capture_overflow = false;
 
 void collect_samples(std::int16_t* samples, unsigned count)
 {
-    if (!capturing.load(std::memory_order_acquire) || capture_overflow) {
+    if (!capturing.load(std::memory_order_acquire)) {
         return;
     }
-    if (count > target.size() - captured_samples) {
-        capture_overflow = true;
-        return;
+    if (!capture_overflow) {
+        if (count > target.size() - captured_samples) {
+            capture_overflow = true;
+        } else {
+            auto* out = target.data() + captured_samples;
+            std::memcpy(out, samples, count * sizeof(*samples));
+            captured_samples += count;
+        }
     }
 
-    auto* out = target.data() + captured_samples;
-    std::memcpy(out, samples, count * sizeof(*samples));
-    captured_samples += count;
+    // Pico can run for seconds without blocking while it produces PCM.
+    // Let the idle task run, including while Pico drains an oversized result.
+    samples_since_yield += count;
+    if (samples_since_yield >= kSamplesBetweenYields) {
+        samples_since_yield = 0;
+        vTaskDelay(1);
+    }
 }
 
 void capture_idle()
@@ -83,6 +95,7 @@ esp_err_t capture(const char* request, std::size_t text_bytes,
 
     target = storage;
     captured_samples = 0;
+    samples_since_yield = 0;
     capture_overflow = false;
     xEventGroupClearBits(capture_events, kCaptureDone);
     capturing.store(true, std::memory_order_release);

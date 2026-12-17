@@ -466,7 +466,56 @@ python -m esptool --chip esp32s3 -p "$PORT" -b 460800 --before usb_reset \
   --flash_size 16MB 0x10000 build/voice-presets-original-app.bin
 ```
 
-**Next action** — Compare the eight local WAVs in a listening session.
+**Outcome** — The owner approved all eight evaluated configurations for
+[MVP1 voice preset selection](#mvp1-voice-preset-selection).
+
+### MVP1 voice preset selection
+
+**Scope** — Main → Voice → Preset selects one of the eight evaluated
+PicoTTS configurations. The producer re-synthesizes available texts and
+fills the two-entry queue. Current playback finishes and Repeat becomes
+eligible after playback under the new selection. See the [usage](../README.md#select-a-voice-preset)
+and [device checks](MVP1-WIRING.md#проверка-пресетов-голоса).
+
+**Host** — The BOOT, panel, potentiometer and WAV header host tests passed
+using the C++20 commands above. Both menu and FIFO suites passed with
+AddressSanitizer and UndefinedBehaviorSanitizer using the Topic Selection
+command above for `topic_selection_test` and `voice_preset_selection_test`.
+The TinyStories test produced 31 distinct openings with the pinned assets.
+`PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v` passed
+all eight WAV receiver tests.
+
+**Target** — `IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B "build/$profile" build`
+passed with ESP-IDF v5.5.1 and the pinned PicoTTS checkout for `baseline`
+(1,934,672 bytes), `llm` (3,011,040 bytes) and `voice-presets`
+(1,827,008 bytes). The TinyStories firmware leaves 134,688 bytes free in
+the 3 MiB app partition.
+
+**On device, scripted** — The initial TinyStories test image used
+scripted switch and quadrature samples with the regular panel input
+handler. The ESP32-S3 refilled to two entries under all eight presets,
+kept the same two Water texts across preset-only updates, and switched
+rapidly to Air/Giant without publishing any intermediate results. Returning
+from Alien to Normal wrapped, and cancelling or reconfirming kept the active
+selection and queue. During a Normal-to-Deep change, I²S completed the old
+phrase and Repeat was unavailable after it completed. The image's USB
+console carried logs and the WAV command was routed to UART0.
+
+The first run also reproduced the existing PicoTTS idle-task watchdog
+warning on several long renders. The capture callback now yields
+periodically so the idle task can run. Physical panel input interfered
+with the scripted rerun. The ESP32-S3 was then flashed with the final
+TinyStories firmware using `esptool write_flash @flash_app_args` as recorded
+above. The flash hash matched. Boot logs show the first SH1106 frame and
+two Normal phrases prepared in 5.696 s and 6.536 s.
+
+**On device, final panel** — The owner confirmed the physical OLED menu,
+EC11 navigation and sound when changing presets on the final image. The
+USB log independently records encoder turns, taps and holds, and a
+Normal-to-Slow change. The two retained Water texts were rendered under
+Slow in 8.228 s and 11.226 s, with no watchdog warning in that check.
+The [panel checks](MVP1-WIRING.md#проверка-пресетов-голоса) document how
+to repeat the acceptance run.
 
 ## Future milestones
 

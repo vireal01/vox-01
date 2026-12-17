@@ -6,7 +6,7 @@
 #include "controls/boot_button.hpp"
 #include "controls/panel_controls.hpp"
 #include "controls/pot_diagnostics.hpp"
-#include "controls/topic_menu.hpp"
+#include "controls/menu.hpp"
 #include "display/menu_screen.hpp"
 #include "esp_chip_info.h"
 #include "esp_flash.h"
@@ -181,7 +181,7 @@ extern "C" void app_main()
         ESP_LOGE(kTag, "Playback task unavailable");
     }
 
-    menu::TopicMenu menu;
+    menu::Menu menu;
     auto displayed_menu = menu;
     std::size_t displayed_ready = phrase_bank::ready_count();
     bool displayed_playing = false;
@@ -207,29 +207,30 @@ extern "C" void app_main()
 
     pot::start_diagnostics();
     const phrase_bank::PreparedPhrase* latest = nullptr;
-    bool stale = false;
+    auto selection = phrase_bank::selection();
     bool playing = false;
+    const auto eligible_for_repeat = [&] {
+        return latest && latest->matches(selection);
+    };
     const auto discard_stale = [&] {
-        if (stale && !playing && !wav_serial::download_in_progress()) {
+        if (latest && !eligible_for_repeat() && !playing && !wav_serial::download_in_progress()) {
             phrase_bank::release_current();
             latest = nullptr;
-            stale = false;
         }
     };
     const auto trigger = [&](bool repeat) {
         if (!playback_ok || playing || wav_serial::download_in_progress()) {
             return;
         }
-        const auto* phrase = stale ? nullptr : latest;
+        const auto* phrase = eligible_for_repeat() ? latest : nullptr;
         if (!repeat) {
             phrase = phrase_bank::take_next();
         }
         if (!phrase) {
-            ESP_LOGI(kTag, "%s", repeat ? "No phrase to repeat for this topic" : "No prepared phrase yet");
+            ESP_LOGI(kTag, "%s", repeat ? "No phrase to repeat for this selection" : "No prepared phrase yet");
             return;
         }
         latest = phrase;
-        stale = false;
         playing = true;
         xQueueSend(playback.requests, &phrase, 0);
     };
@@ -248,8 +249,11 @@ extern "C" void app_main()
                 break;
             }
             ESP_LOGI(kPanelTag, "%s", panel_message(event));
-            if (menu.handle(event) && phrase_bank::select_topic(menu.active())) {
-                stale = latest != nullptr;
+            if (menu.handle(event) && phrase_bank::select(menu.active_topic(), menu.active_preset())) {
+                selection = phrase_bank::selection();
+                const auto name = voice::preset(selection.preset).name;
+                ESP_LOGI(kTag, "Selection changed: %.*s preset, revision %" PRIu32,
+                         static_cast<int>(name.size()), name.data(), selection.revision);
                 discard_stale();
             }
             if (event == panel::Event::trigger || event == panel::Event::repeat) {
@@ -261,7 +265,7 @@ extern "C" void app_main()
             trigger(false);
         }
 
-        const bool exportable = latest && (!stale || wav_serial::download_in_progress());
+        const bool exportable = latest && (eligible_for_repeat() || wav_serial::download_in_progress());
         wav_serial::poll(exportable ? latest->audio : PcmAudio{});
 
         const auto ready = phrase_bank::ready_count();

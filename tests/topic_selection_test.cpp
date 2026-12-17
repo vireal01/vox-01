@@ -1,5 +1,5 @@
-#include "audio/topic_fifo.hpp"
-#include "controls/topic_menu.hpp"
+#include "audio/prepared_fifo.hpp"
+#include "controls/menu.hpp"
 #include "display/menu_screen.hpp"
 #include "text/text_generator.hpp"
 
@@ -12,41 +12,42 @@ void check_menu()
 {
     using enum panel::Event;
     using enum topics::Topic;
-    menu::TopicMenu state;
-    assert(state.active() == water && state.row() == menu::Row::topic);
+    menu::Menu state;
+    assert(state.active_topic() == water && state.row() == menu::Row::topic);
     auto main_frame = oled::menu_frame(state, 2, false, true);
     assert(!state.handle(encoder_left));
-    assert(!state.handle(encoder_clicked) && !state.editing());  // Voice.
+    assert(!state.handle(encoder_clicked) && state.screen() == menu::Screen::voice);
+    assert(!state.handle(encoder_held) && state.screen() == menu::Screen::main);
     assert(oled::menu_frame(state, 2, false, true) != main_frame);
     assert(!state.handle(encoder_right));
     assert(!state.handle(encoder_right));
-    assert(!state.handle(encoder_clicked) && !state.editing());  // Direction.
+    assert(!state.handle(encoder_clicked) && state.screen() == menu::Screen::main);  // Direction.
     assert(!state.handle(encoder_left));
 
-    assert(!state.handle(encoder_clicked) && state.editing());
-    assert(!state.handle(encoder_left) && state.candidate() == water);
+    assert(!state.handle(encoder_clicked) && state.screen() == menu::Screen::topic);
+    assert(!state.handle(encoder_left) && state.candidate_topic() == water);
     const auto first_page = oled::menu_frame(state, 2, false, true);
     for (std::size_t next = 1; next < topics::kNames.size(); ++next) {
         assert(!state.handle(encoder_right));
-        assert(topics::index(state.candidate()) == next);
-        assert(state.active() == water);
+        assert(topics::index(state.candidate_topic()) == next);
+        assert(state.active_topic() == water);
     }
     assert(oled::menu_frame(state, 2, false, true) != first_page);
-    assert(!state.handle(encoder_right) && state.candidate() == void_);
-    assert(!state.handle(encoder_held) && !state.editing() && state.active() == water);
+    assert(!state.handle(encoder_right) && state.candidate_topic() == void_);
+    assert(!state.handle(encoder_held) && state.screen() == menu::Screen::main && state.active_topic() == water);
 
-    assert(!state.handle(encoder_clicked) && state.candidate() == water);
+    assert(!state.handle(encoder_clicked) && state.candidate_topic() == water);
     for (std::size_t next = 0; next < topics::kPerPage; ++next) {
         assert(!state.handle(encoder_right));
     }
-    assert(state.candidate() == time);
-    assert(!state.handle(encoder_left) && state.candidate() == fire);
-    assert(!state.handle(encoder_right) && state.candidate() == time);
-    assert(state.handle(encoder_clicked) && state.active() == time && !state.editing());
+    assert(state.candidate_topic() == time);
+    assert(!state.handle(encoder_left) && state.candidate_topic() == fire);
+    assert(!state.handle(encoder_right) && state.candidate_topic() == time);
+    assert(state.handle(encoder_clicked) && state.active_topic() == time && state.screen() == menu::Screen::main);
     assert(oled::menu_frame(state, 0, false, true) != oled::menu_frame(state, 1, false, true));
     assert(oled::menu_frame(state, 1, false, true) != oled::menu_frame(state, 2, false, true));
-    assert(!state.handle(encoder_clicked) && state.candidate() == time);
-    assert(!state.handle(encoder_clicked) && !state.editing());  // Confirm unchanged.
+    assert(!state.handle(encoder_clicked) && state.candidate_topic() == time);
+    assert(!state.handle(encoder_clicked) && state.screen() == menu::Screen::main);  // Confirm unchanged.
 }
 
 void check_encoder_hold()
@@ -78,30 +79,39 @@ void check_encoder_hold()
 void check_queue()
 {
     using enum topics::Topic;
-    phrase_bank::TopicFifo<int> fifo;
+    phrase_bank::PreparedFifo<int> fifo;
+    const tinystories::Phrase text{'A'};
     const auto water_request = fifo.selection();
     assert(water_request.topic == water);
+    assert(fifo.offer_text(water_request, text));
     assert(fifo.publish(water_request, 1));
+    assert(fifo.offer_text(water_request, text));
     assert(fifo.publish(water_request, 2));
     assert(!fifo.publish(water_request, 3));
     const auto playing = fifo.take();
     assert(playing == 1 && fifo.size() == 1);
+    assert(fifo.offer_text(water_request, text));
     assert(fifo.publish(water_request, 3));
 
     std::vector<int> released;
-    const auto release = [&](int slot) { released.push_back(slot); };
-    assert(!fifo.select(water, release) && fifo.size() == 2 && released.empty());
-    assert(fifo.select(fire, release));
+    const auto release = [&](int slot) {
+        released.push_back(slot);
+        return text;
+    };
+    assert(!fifo.select(water, voice::kDefaultPreset, release) && fifo.size() == 2 && released.empty());
+    assert(fifo.select(fire, voice::kDefaultPreset, release));
     assert((released == std::vector{2, 3}));
     assert(fifo.take() == 0 && !fifo.publish(water_request, 4));
     const auto fire_request = fifo.selection();
-    assert(fifo.select(void_, release));
+    assert(fifo.select(void_, voice::kDefaultPreset, release));
     assert(!fifo.publish(fire_request, 4));
     const auto void_request = fifo.selection();
+    assert(fifo.offer_text(void_request, text));
     assert(fifo.publish(void_request, 5) && fifo.size() == 1);
+    assert(fifo.offer_text(void_request, text));
     assert(fifo.publish(void_request, 6) && fifo.size() == 2);
     assert(fifo.take() == 5 && fifo.take() == 6);
-    assert(fifo.select(water, release));
+    assert(fifo.select(water, voice::kDefaultPreset, release));
     assert(!fifo.publish(water_request, 7));  // Even after returning to Water.
     assert((released == std::vector{2, 3}));  // The playing entry stays owned by the app.
 }

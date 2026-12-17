@@ -61,6 +61,8 @@ Glyph glyph_for(char character)
         return kDigits[character - '0'];
     }
     switch (character) {
+    case '<': return {0x08, 0x14, 0x22, 0x41, 0x00};
+    case '>': return {0x00, 0x41, 0x22, 0x14, 0x08};
     case '/': return {0x20, 0x10, 0x08, 0x04, 0x02};
     case '-': return {0x08, 0x08, 0x08, 0x08, 0x08};
     case '.': return {0x00, 0x60, 0x60, 0x00, 0x00};
@@ -81,8 +83,23 @@ void draw_character(oled::Frame::value_type& row, std::size_t column, char chara
 
 }  // namespace
 
-void oled::draw_text(Frame& frame, std::size_t x, std::size_t y, std::string_view text)
+void oled::draw_text(Frame& frame, std::size_t x, std::size_t y, std::string_view text,
+                     std::size_t scale)
 {
+    if (scale == 2) {
+        for (char character : text) {
+            for (const auto bits : glyph_for(character)) {
+                for (std::size_t row = 0; row < 7; ++row) {
+                    if (bits & (1U << row)) {
+                        invert_rect(frame, x, y + row * 2, 2, 2);
+                    }
+                }
+                x += 2;
+            }
+            x += 2;
+        }
+        return;
+    }
     if (y >= kPages * 8) {
         return;
     }
