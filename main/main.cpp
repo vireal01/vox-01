@@ -120,23 +120,7 @@ struct Playback {
 void play_phrases(void* context)
 {
     const auto& playback = *static_cast<Playback*>(context);
-    for (;;) {
-        const phrase_bank::PreparedPhrase* phrase = nullptr;
-        if (xQueueReceive(playback.requests, &phrase, portMAX_DELAY) != pdTRUE) {
-            continue;
-        }
-        const auto started = esp_timer_get_time();
-        ESP_LOGI(kTag, "Playing phrase %" PRIu32 " (%zu frames): %s",
-                 phrase->id, phrase->audio.samples.size(), phrase->text.data());
-        const esp_err_t status = dac_playback::play(phrase->audio);
-        if (status == ESP_OK) {
-            ESP_LOGI(kTag, "I2S playback complete in %" PRId64 " ms",
-                     (esp_timer_get_time() - started) / 1000);
-        } else {
-            ESP_LOGW(kTag, "I2S playback failed: %s", esp_err_to_name(status));
-        }
-        xTaskNotifyGive(playback.app);
-    }
+    dac_playback::run(playback.requests, playback.app);
 }
 
 }  // namespace
@@ -172,7 +156,7 @@ extern "C" void app_main()
     }
 
     Playback playback;
-    const bool playback_ok = playback.requests &&
+    const bool playback_ok = dac_status == ESP_OK && playback.requests &&
         xTaskCreate(play_phrases, "vox_play", 4096, &playback, tskIDLE_PRIORITY + 3, nullptr) == pdPASS;
     if (!playback_ok) {
         if (playback.requests) {
@@ -183,6 +167,8 @@ extern "C" void app_main()
 
     menu::Menu menu;
     auto displayed_menu = menu;
+    dac_playback::configure_clock(menu.bpm(), menu.metronome_enabled(), menu.volume());
+    unsigned displayed_beat = dac_playback::beat_count();
     std::size_t displayed_ready = phrase_bank::ready_count();
     bool displayed_playing = false;
     Sh1106 display(board::kOled);
@@ -256,6 +242,7 @@ extern "C" void app_main()
                          static_cast<int>(name.size()), name.data(), selection.revision);
                 discard_stale();
             }
+            dac_playback::configure_clock(menu.bpm(), menu.metronome_enabled(), menu.volume());
             if (event == panel::Event::trigger || event == panel::Event::repeat) {
                 trigger(event == panel::Event::repeat);
             }
@@ -269,10 +256,12 @@ extern "C" void app_main()
         wav_serial::poll(exportable ? latest->audio : PcmAudio{});
 
         const auto ready = phrase_bank::ready_count();
+        const auto beat = dac_playback::beat_count();
         if (display_status == ESP_OK &&
-            (menu != displayed_menu || ready != displayed_ready || playing != displayed_playing)) {
-            show_frame(display, oled::menu_frame(menu, ready, playing, bank_status == ESP_OK));
+            (menu != displayed_menu || ready != displayed_ready || playing != displayed_playing || beat != displayed_beat)) {
+            show_frame(display, oled::menu_frame(menu, ready, playing, bank_status == ESP_OK, beat));
             displayed_menu = menu;
+            displayed_beat = beat;
             displayed_ready = ready;
             displayed_playing = playing;
         }

@@ -2,6 +2,9 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include "audio/clock.hpp"
+#include "audio/phrase_bank.hpp"
 
 #include "board/board.hpp"
 #include "driver/i2s_std.h"
@@ -16,6 +19,10 @@ constexpr std::uint32_t kWriteTimeoutMs = 250;
 // The app initializes the channel before the playback task uses this staging buffer.
 i2s_chan_handle_t output = nullptr;
 std::array<std::int32_t, 2 * kFramesPerBlock> stereo{};
+std::atomic<int> clock_bpm{120};
+std::atomic<int> click_volume{50};
+std::atomic<bool> click_enabled{false};
+std::atomic<unsigned> beats{0};
 
 esp_err_t start_output()
 {
@@ -111,4 +118,46 @@ esp_err_t dac_playback::play(PcmAudio audio)
         }
     }
     return ESP_OK;
+}
+
+void dac_playback::configure_clock(int bpm, bool enabled, int volume)
+{
+    clock_bpm.store(bpm); click_volume.store(volume); click_enabled.store(enabled);
+}
+
+unsigned dac_playback::beat_count() { return beats.load(); }
+
+void dac_playback::run(QueueHandle_t requests, TaskHandle_t app)
+{
+    musical_clock::Clock clock;
+    const phrase_bank::PreparedPhrase* phrase = nullptr;
+    std::size_t position = 0;
+    int drain = 0;
+    int click_left = 0;
+    for (;;) {
+        if (!phrase && drain == 0) {
+            if (xQueueReceive(requests, &phrase, 0) == pdTRUE) position = 0;
+        }
+        const int bpm = clock_bpm.load();
+        const bool enabled = click_enabled.load();
+        const int volume = click_volume.load();
+        for (std::size_t i = 0; i < kFramesPerBlock; ++i) {
+            if (clock.advance(bpm)) {
+                beats.fetch_add(1);
+                if (enabled) click_left = 320;
+            }
+            int sample = 0;
+            if (phrase && position < phrase->audio.samples.size()) sample = phrase->audio.samples[position++];
+            if (enabled && click_left > 0) {
+                const int envelope = click_left * 9000 * volume / (320 * 100);
+                sample += ((click_left / 8) % 2 ? envelope : -envelope);
+                --click_left;
+            } else if (!enabled) click_left = 0;
+            sample = std::clamp(sample, -32768, 32767);
+            stereo[2 * i] = stereo[2 * i + 1] = sample * std::int32_t{65536};
+        }
+        if (write_block() != ESP_OK) { vTaskDelay(pdMS_TO_TICKS(10)); continue; }
+        if (phrase && position == phrase->audio.samples.size()) { phrase = nullptr; drain = kDmaBlocks; }
+        else if (drain > 0 && --drain == 0) xTaskNotifyGive(app);
+    }
 }

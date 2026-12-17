@@ -517,6 +517,94 @@ Slow in 8.228 s and 11.226 s, with no watchdog warning in that check.
 The [panel checks](MVP1-WIRING.md#проверка-пресетов-голоса) document how
 to repeat the acceptance run.
 
+## Clock menu and metronome — implementation, device acceptance pending
+
+**Scope** — Main → Clock provides BPM (40–240, default 120), source selection,
+and a Metronome submenu with enable and volume. External* currently uses the
+internal source. Sync* and Length* are placeholders. The metronome defaults off;
+its click is mixed into the I²S speech stream and remains active across menus.
+Settings currently reset on reboot. See [usage](../README.md#clock-and-metronome)
+and [audio timing](ARCHITECTURE.md#clock-and-metronome).
+
+**Host** — `c++ -isystem "$SDK_CPP_HEADERS" -std=c++20 -Wall -Wextra -Werror -I main tests/clock_test.cpp -o /tmp/vox-clock-test && /tmp/vox-clock-test` passed for 40, 120, 137 and 240 BPM and menu navigation. The BOOT, panel, potentiometer, WAV header, topic and voice selection tests passed. `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v` passed eight tests.
+
+**Target** — ESP-IDF v5.5.1 builds passed with `IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B build/llm build` and the same command with `build/baseline`, using the existing profile configuration and pinned PicoTTS checkout. TinyStories is 3,012,576 bytes and has 133,152 bytes free in its app partition.
+
+**Device** — The final TinyStories application was flashed using `python -m esptool --chip esp32s3 -p "$PORT" -b 460800 --before usb_reset --after watchdog_reset write_flash @flash_app_args` from `build/llm`; the flash hash verified. The immediately preceding image (before the OLED asterisk glyph was added) booted and prepared two Water phrases. The owner reported that the device check was fine. Individual scenarios and measurements were not specified, so tempo stability, mixing, and existing Trigger/Repeat and WAV behavior are not independently measured. The current clock follows generated I²S sample frames; it is not the independent monotonic clock specified for phase 1. Its behavior during I²S stalls and underruns has not been validated. Do not mark phase 1 complete until timing architecture and device measurements satisfy its acceptance.
+
+**Next action** — Verify the device behavior and replace or justify the sample-clock timing against the independent monotonic clock requirement before phase 1 acceptance.
+
+## Clock and rhythmic speech — planned MVP1 work
+
+**Basis** — Clock & Rhythmic Speech Implementation Plan supplied by the
+owner. Planning this work does not close the active standalone text experiment
+or claim device acceptance for clock features.
+
+**Current baseline** — Topic selection, eight voice presets, PicoTTS,
+PCM5102A playback and the two-entry prepared phrase FIFO are implemented;
+see the evidence above. Physical panel and preset checks passed as recorded
+above. Analog trigger-to-sound latency and retrigger behavior remain open.
+Speed/Chaos analog measurements also remain open. Analog volume and external
+Eurorack interfaces are outside the current hardware scope. No musical clock,
+beat quantization or phrase-duration synchronization was found in the current
+implementation; their verification has not started.
+
+**Execution order and acceptance**
+
+1. **Internal clock (P0, MVP1) — next implementation step.** Add an
+   independent monotonic high-resolution clock, 40–240 BPM (default 120),
+   quarter-note events and drift-resistant scheduling. Add Clock to the main
+   menu with BPM editing, Internal source and a beat indicator; remove the
+   inactive voice model selector while retaining Preset. Accept when tempo is
+   stable and editable on the OLED independently of synthesis and playback.
+2. **Trigger quantization (P0, MVP1) — pending phase 1.** Add FREE and BEAT,
+   pending playback indication, and clock scheduling for Trigger and Repeat.
+   Reject requests with no prepared phrase or while pending/playing; cancel a
+   pending request when a topic or preset change invalidates its phrase.
+   Measure actual audio onset against the beat; accept next-beat playback
+   without accumulated timing errors or unexpected delayed playback.
+3. **Phrase duration (P0, MVP1) — pending phase 2.** Add FIT and lengths of
+   1, 2, 4 or 8 beats. Calculate target duration and resample with fractional
+   positions and linear interpolation at the unchanged I²S sample rate.
+   Snapshot parameters per phrase, apply later BPM changes to the next one,
+   and support Repeat. Measure duration and timing and listen to extreme speed
+   ratios. Accept when onset is on the beat and PCM duration matches the
+   selected length; pitch changes are permitted.
+4. **PicoTTS rhythm research (P1, MVP1 experiment) — may run in parallel.**
+   Investigate the pinned engine's pause markup and units, fragment pitch and
+   rate, gain accents, explicit phonemes and alphabet, and repeated syllables
+   or artificial speech. Render supported cases on ESP32-S3, including pauses
+   corresponding to quarter, eighth and sixteenth notes at 120 BPM. Export
+   WAVs to `sample/clock/`, document exact markup, parameters, synthesis time,
+   memory and limitations, and listen. Do not emulate unsupported features with
+   external DSP. Accept a documented set of samples showing supported and
+   musically useful capabilities.
+5. **Rhythmic speech engine (P1, post-MVP1) — separate design approval.**
+   Use phase 4 findings to design word/syllable sequencing, tempo-dependent
+   rate and pauses, accents, repetition, subdivisions, swing, patterns and
+   optionally pitch-preserving stretch. Investigate segmentation and PCM
+   scheduling; do not assume precise PicoTTS event timing. Acceptance is
+   internal speech events aligned to a musical grid.
+6. **External clock (P1, hardware revision dependent) — separate design
+   approval.** Design and verify protected Clock In, edge timing, BPM filtering,
+   PPQN, Internal/External/Auto selection, lock and loss handling, fallback
+   and phase alignment. Verify against sequencers and measure jitter, latency
+   and drift. Keep the internal scheduling architecture extensible to this.
+
+**Engineering and verification** — Keep timing independent of OLED, text
+and synthesis; preserve the FIFO, PSRAM strategy and ongoing playback on
+configuration changes. Avoid blocking timing-sensitive paths. Add host tests
+for timing, scheduling, playback ratios and state transitions; build each
+phase independently and record host, target and device evidence separately.
+Update the owning documentation after each completed phase. Physical results
+require actual hardware measurements.
+
+**Next action** — Implement and independently verify phase 1, starting with
+clock timing and host tests, then menu integration, target builds and device
+tempo measurements. Phase 2 follows only after phase 1 acceptance; phase 4
+can proceed independently. Continue the existing OLED/listening, analog
+latency/retrigger and ADC checks when the relevant hardware is available.
+
 ## Future milestones
 
 These are proposed scopes. Each needs explicit approval to become active.
