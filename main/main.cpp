@@ -1,4 +1,5 @@
 #include <cinttypes>
+#include <cstdio>
 
 #include "audio/dac_playback.hpp"
 #include "audio/phrase_bank.hpp"
@@ -74,6 +75,7 @@ const char* panel_message(panel::Event event)
     case panel::Event::trigger: return "Trigger pressed";
     case panel::Event::repeat: return "Repeat pressed";
     case panel::Event::voice: return "Voice pressed";
+    case panel::Event::voice_released: return "Voice released";
     }
     return "";
 }
@@ -195,6 +197,7 @@ extern "C" void app_main()
     pot::start_diagnostics();
     const phrase_bank::PreparedPhrase* latest = nullptr;
     auto selection = phrase_bank::selection();
+    std::uint32_t voice_controls_revision = 0;
     bool playing = false;
     playback::QuantizedTrigger pending;
     bool displayed_pending = false;
@@ -234,6 +237,23 @@ extern "C" void app_main()
             ESP_LOGI(kTag, "Playback waiting for beat");
         }
     };
+    const auto apply_selection = [&] {
+        if (!phrase_bank::select(menu.active_topic(), voice::kDefaultPreset, menu.active_engine(),
+                                 menu.active_tools_preset(), voice_controls_revision)) return false;
+        pending.cancel();
+        selection = phrase_bank::selection();
+        discard_stale();
+        const auto name = voice::selected_name(selection.engine, selection.tools_preset);
+        ESP_LOGI(kTag, "Selection changed: %.*s, revision %" PRIu32,
+                 static_cast<int>(name.size()), name.data(), selection.revision);
+        return true;
+    };
+    const auto refresh_voice_controls = [&] {
+        if (menu.active_engine() != voice::Engine::tinyttstools &&
+            menu.active_engine() != voice::Engine::pico) return;
+        ++voice_controls_revision;
+        apply_selection();
+    };
 
     BootButton boot(button_pressed(), xTaskGetTickCount(), kDebounceTicks, kHoldTicks);
     for (;;) {
@@ -249,16 +269,12 @@ extern "C" void app_main()
                 break;
             }
             ESP_LOGI(kPanelTag, "%s", panel_message(event));
-            if (menu.handle(event) && phrase_bank::select(menu.active_topic(), menu.active_preset(), menu.active_engine())) {
-                pending.cancel();
-                selection = phrase_bank::selection();
-                const auto name = voice::preset(selection.preset).name;
-                const auto engine_name = voice::engine_name(selection.engine);
-                ESP_LOGI(kTag, "Selection changed: %.*s preset, engine=%.*s, revision %" PRIu32,
-                         static_cast<int>(name.size()), name.data(),
-                         static_cast<int>(engine_name.size()), engine_name.data(), selection.revision);
-                discard_stale();
+            if (event == panel::Event::voice && menu.cycle_voice()) {
+                ++voice_controls_revision;
+                pots_overlay = false;
+                apply_selection();
             }
+            if (menu.handle(event)) apply_selection();
             if (!menu.sync_beat()) pending.cancel();
             dac_playback::configure_clock(menu.bpm(), menu.metronome_enabled(), menu.volume());
             if (event == panel::Event::trigger || event == panel::Event::repeat) {
@@ -288,11 +304,47 @@ extern "C" void app_main()
             seen_pot_movement = pot_movement;
             pots_overlay = true;
             pots_overlay_until = now_ticks + pdMS_TO_TICKS(1000);
+            refresh_voice_controls();
         }
         if (pots_overlay && static_cast<int32_t>(now_ticks - pots_overlay_until) >= 0) pots_overlay = false;
         if (display_status == ESP_OK &&
             (pots_overlay || menu != displayed_menu || ready != displayed_ready || playing != displayed_playing || beat != displayed_beat || pending.pending() != displayed_pending)) {
-            if (pots_overlay) show_frame(display, oled::pots_frame(pot::percentages()));
+            if (pots_overlay) {
+                std::array<std::string_view, 3> labels{"SPEED", "CHAOS", "TONE"};
+                std::array<std::array<char, 16>, 3> value_storage{};
+                std::array<std::string_view, 3> values{};
+                const auto percentages = pot::percentages();
+                if (menu.active_engine() == voice::Engine::pico) {
+                    labels = {"PITCH", "RATE", "GAIN"};
+                    const auto controls = pot::left_to_right(percentages);
+                    const int pitch = 50 + (150 * controls[0] + 50) / 100;
+                    const int rate = 20 + (230 * controls[1] + 50) / 100;
+                    const int gain = 2 * controls[2];
+                    std::snprintf(value_storage[0].data(), value_storage[0].size(), "%d%%", pitch);
+                    std::snprintf(value_storage[1].data(), value_storage[1].size(), "%d%%", rate);
+                    std::snprintf(value_storage[2].data(), value_storage[2].size(), "%d%%", gain);
+                    for (std::size_t i = 0; i < values.size(); ++i) values[i] = value_storage[i].data();
+                }
+#ifdef VOX_TTS_TOOLS
+                else if (menu.active_engine() == voice::Engine::tinyttstools) {
+                    const auto controls = pot::left_to_right(percentages);
+                    labels = {"PITCH", "SPEED", "VOICING"};
+                    const int pitch_hz = static_cast<int>(80.0F + 1.4F * controls[0] + 0.5F);
+                    const float speed = 0.5F + 0.015F * controls[1];
+                    std::snprintf(value_storage[0].data(), value_storage[0].size(), "%d Hz", pitch_hz);
+                    std::snprintf(value_storage[1].data(), value_storage[1].size(), "%.2fx", speed);
+                    std::snprintf(value_storage[2].data(), value_storage[2].size(), "%d%%", controls[2]);
+                    for (std::size_t i = 0; i < values.size(); ++i) values[i] = value_storage[i].data();
+                }
+#endif
+                if (values[0].empty()) {
+                    for (std::size_t i = 0; i < values.size(); ++i) {
+                        std::snprintf(value_storage[i].data(), value_storage[i].size(), "%d%%", percentages[i]);
+                        values[i] = value_storage[i].data();
+                    }
+                }
+                show_frame(display, oled::pots_frame(labels, values));
+            }
             else show_frame(display, oled::menu_frame(menu, ready, playing, bank_status == ESP_OK, beat, pending.pending()));
             displayed_menu = menu;
             displayed_beat = beat;

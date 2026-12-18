@@ -20,8 +20,11 @@ namespace {
 
 class PcmSink final : public Print {
 public:
-    PcmSink(std::span<std::int16_t> output, unsigned copies)
-        : output_(output), copies_(copies) {}
+    static constexpr std::size_t kSamplesBetweenYields = 1024;
+
+    PcmSink(std::span<std::int16_t> output, unsigned copies,
+            RenderYield yield = nullptr, void* yield_context = nullptr)
+        : output_(output), copies_(copies), yield_(yield), yield_context_(yield_context) {}
 
     size_t write(const uint8_t* bytes, size_t size) override {
         if (size % sizeof(std::int16_t) || size / sizeof(std::int16_t) >
@@ -34,6 +37,13 @@ public:
             std::memcpy(&sample, bytes + i, sizeof(sample));
             for (unsigned j = 0; j < copies_; ++j) output_[used_++] = sample;
         }
+        if (yield_) {
+            samples_since_yield_ += size / sizeof(std::int16_t) * copies_;
+            if (samples_since_yield_ >= kSamplesBetweenYields) {
+                samples_since_yield_ %= kSamplesBetweenYields;
+                yield_(yield_context_);
+            }
+        }
         return size;
     }
 
@@ -42,13 +52,21 @@ public:
 private:
     std::span<std::int16_t> output_;
     unsigned copies_;
+    RenderYield yield_;
+    void* yield_context_;
     std::size_t used_ = 0;
+    std::size_t samples_since_yield_ = 0;
     bool overflow_ = false;
 };
 
 bool valid(PhonemeParams p) {
     return std::isfinite(p.pitch_hz) && p.pitch_hz >= 0 &&
-           std::isfinite(p.speed) && p.speed >= 0.5f && p.speed <= 2.0f;
+           std::isfinite(p.speed) && p.speed >= 0.5f && p.speed <= 2.0f &&
+           std::isfinite(p.volume) && p.volume >= 0 && p.volume <= 1 &&
+           std::isfinite(p.voicing) && p.voicing >= 0 && p.voicing <= 1 &&
+           std::isfinite(p.f0_start_ratio) && p.f0_start_ratio > 0 &&
+           std::isfinite(p.f0_mid_ratio) && p.f0_mid_ratio > 0 &&
+           std::isfinite(p.f0_end_ratio) && p.f0_end_ratio > 0;
 }
 
 std::vector<std::string> convert(std::string_view text) {
@@ -76,6 +94,11 @@ RenderResult render(VocoderBase& synth, PcmSink& sink, std::string_view text,
         native.pitchHz = p.pitch_hz;
         native.speed = p.speed;
         native.durationMs = p.duration_ms;
+        native.volume = p.volume;
+        native.voicing = p.voicing;
+        native.f0StartRatio = p.f0_start_ratio;
+        native.f0MidRatio = p.f0_mid_ratio;
+        native.f0EndRatio = p.f0_end_ratio;
         params.push_back(native);
     }
     const bool success = synth.sayPhonemesWithParams(PhonemeType::ARPAbet, phonemes, params, sink);
@@ -132,6 +155,11 @@ StreamResult stream(VocoderBase& synth, StreamSink& sink, std::string_view text,
         native.pitchHz = p.pitch_hz;
         native.speed = p.speed;
         native.durationMs = p.duration_ms;
+        native.volume = p.volume;
+        native.voicing = p.voicing;
+        native.f0StartRatio = p.f0_start_ratio;
+        native.f0MidRatio = p.f0_mid_ratio;
+        native.f0EndRatio = p.f0_end_ratio;
         if (!synth.sayPhoneme(PhonemeType::ARPAbet, phonemes[i], sink, native)) return result;
         if (!sink.flush()) { result.cancelled = true; result.samples = sink.samples(); return result; }
         ++result.phonemes;
@@ -173,6 +201,23 @@ RenderResult render_tools(Vocoder vocoder, std::string_view text, float pitch_hz
         PcmSink sink(output, 2);
         PSOLAVocoder synth(ArpabetWAVDictionary);
         return render(synth, sink, text, phrase, overrides);
+    }
+    return {};
+}
+
+RenderResult render_tools(Vocoder vocoder, std::string_view text,
+                          PhonemeParams params, std::span<std::int16_t> output,
+                          RenderYield yield, void* yield_context) {
+    if (text.empty() || output.empty() || !valid(params)) return {};
+    if (vocoder == Vocoder::formant) {
+        PcmSink sink(output, 1, yield, yield_context);
+        FormantVocoder synth(16000);
+        return render(synth, sink, text, params, {});
+    }
+    if (vocoder == Vocoder::psola) {
+        PcmSink sink(output, 2, yield, yield_context);
+        PSOLAVocoder synth(ArpabetWAVDictionary);
+        return render(synth, sink, text, params, {});
     }
     return {};
 }

@@ -23,6 +23,7 @@ static_assert(kSampleTicks > 0);
 
 std::array<std::atomic<int>, 3> g_percentages{};
 std::atomic<unsigned> g_movement_count{0};
+std::atomic<bool> g_ready{false};
 
 struct Reading {
     int raw;
@@ -144,6 +145,7 @@ void monitor()
             for (std::size_t i = 0; i < current.size(); ++i) g_percentages[i].store(current[i]);
             if (initialized && any_moved) g_movement_count.fetch_add(1);
         }
+        g_ready.store(true);
         if (!initialized || changed || now - last_heartbeat >= kHeartbeatTicks) {
             for (std::size_t i = 0; i < readings.size(); ++i) {
                 if (read_failed[i]) {
@@ -176,6 +178,7 @@ pot::Percentages pot::percentages()
 }
 
 unsigned pot::movement_count() { return g_movement_count.load(); }
+bool pot::ready() { return g_ready.load(); }
 
 void pot::start_diagnostics()
 {

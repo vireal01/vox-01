@@ -10,7 +10,7 @@ namespace menu {
 
 enum class Row { voice, topic, direction, clock };
 enum class Screen { main, voice, preset, model, topic, clock, bpm, source, sync, metronome, volume };
-enum class VoiceRow { model, preset };
+enum class VoiceRow { engine, preset, model = engine };
 enum class ClockRow { source, bpm, sync, length, metronome };
 enum class MetronomeRow { enabled, volume };
 
@@ -46,10 +46,30 @@ public:
     topics::Topic active_topic() const { return active_topic_; }
     topics::Topic candidate_topic() const { return candidate_topic_; }
     voice::Engine active_engine() const { return active_engine_; }
+    bool cycle_voice()
+    {
+#ifdef VOX_TTS_TOOLS
+        if (active_engine_ == voice::Engine::pico) {
+            active_engine_ = voice::Engine::tinyttstools;
+            active_tools_preset_ = voice::ToolsPreset::formant;
+        } else if (active_engine_ == voice::Engine::tinyttstools &&
+                   active_tools_preset_ == voice::ToolsPreset::formant) {
+            active_tools_preset_ = voice::ToolsPreset::psola;
+        } else {
+            active_engine_ = voice::Engine::pico;
+            active_tools_preset_ = voice::ToolsPreset::psola;
+        }
+        return true;
+#else
+        return false;
+#endif
+    }
     voice::Engine candidate_engine() const { return candidate_engine_; }
     VoiceRow voice_row() const { return voice_row_; }
     voice::PresetId active_preset() const { return active_preset_; }
     voice::PresetId candidate_preset() const { return candidate_preset_; }
+    voice::ToolsPreset active_tools_preset() const { return active_tools_preset_; }
+    voice::ToolsPreset candidate_tools_preset() const { return candidate_tools_preset_; }
 
     ClockRow clock_row() const { return clock_row_; }
     MetronomeRow metronome_row() const { return metronome_row_; }
@@ -74,6 +94,11 @@ private:
                 static_cast<int>(topics::kNames.size()) - 1));
             break;
         case Screen::preset: {
+            if (active_engine_ == voice::Engine::tinyttstools) {
+                const int count = static_cast<int>(voice::kToolsPresets.size());
+                candidate_tools_preset_ = voice::kToolsPresets[(static_cast<int>(voice::tools_index(candidate_tools_preset_)) + step + count) % count];
+                break;
+            }
             const auto count = static_cast<int>(voice::kPresets.size());
             candidate_preset_ = static_cast<voice::PresetId>(
                 (static_cast<int>(candidate_preset_) + step + count) % count);
@@ -89,13 +114,16 @@ private:
             metronome_row_ = static_cast<MetronomeRow>(std::clamp(static_cast<int>(metronome_row_) + step, 0, 1));
             break;
         case Screen::volume: volume_ = std::clamp(volume_ + step * 5, 0, 100); break;
-        case Screen::model:
-            candidate_engine_ = candidate_engine_ == voice::Engine::pico ? voice::Engine::cmu : voice::Engine::pico;
+        case Screen::model: {
+            std::size_t index = 0;
+            while (index < voice::engine_count() && voice::engine_at(index) != candidate_engine_) ++index;
+            const auto count = voice::engine_count();
+            candidate_engine_ = voice::engine_at((static_cast<int>(index) + step + static_cast<int>(count)) % count);
             break;
+        }
         case Screen::voice:
-#ifdef VOX_CMU
-            voice_row_ = static_cast<VoiceRow>(std::clamp(static_cast<int>(voice_row_) + step, 0, 1));
-#endif
+            if (voice::engine_count() > 1)
+                voice_row_ = static_cast<VoiceRow>(std::clamp(static_cast<int>(voice_row_) + step, 0, 1));
             break;
         }
     }
@@ -109,8 +137,6 @@ private:
                 screen_ = Screen::topic;
             } else if (row_ == Row::clock) {
                 screen_ = Screen::clock;
-            } else if (row_ == Row::voice) {
-                screen_ = Screen::voice;
             }
             return false;
         case Screen::clock:
@@ -125,18 +151,7 @@ private:
             else screen_ = Screen::volume;
             return false;
         case Screen::volume: screen_ = Screen::metronome; return false;
-        case Screen::voice:
-#ifdef VOX_CMU
-            if (voice_row_ == VoiceRow::model) {
-                candidate_engine_ = active_engine_;
-                screen_ = Screen::model;
-                return false;
-            }
-            if (active_engine_ == voice::Engine::cmu) return false;
-#endif
-            candidate_preset_ = active_preset_;
-            screen_ = Screen::preset;
-            return false;
+        case Screen::voice: return false;
         case Screen::model: {
             screen_ = Screen::voice;
             const bool changed = active_engine_ != candidate_engine_;
@@ -145,8 +160,14 @@ private:
         }
         case Screen::preset: {
             screen_ = Screen::voice;
-            const bool changed = active_preset_ != candidate_preset_;
-            active_preset_ = candidate_preset_;
+            bool changed = false;
+            if (active_engine_ == voice::Engine::tinyttstools) {
+                changed = active_tools_preset_ != candidate_tools_preset_;
+                active_tools_preset_ = candidate_tools_preset_;
+            } else {
+                changed = active_preset_ != candidate_preset_;
+                active_preset_ = candidate_preset_;
+            }
             return changed;
         }
         case Screen::topic: {
@@ -175,6 +196,8 @@ private:
     voice::Engine candidate_engine_ = voice::Engine::pico;
     voice::PresetId active_preset_ = voice::kDefaultPreset;
     voice::PresetId candidate_preset_ = voice::kDefaultPreset;
+    voice::ToolsPreset active_tools_preset_ = voice::ToolsPreset::psola;
+    voice::ToolsPreset candidate_tools_preset_ = voice::ToolsPreset::psola;
 };
 
 }  // namespace menu

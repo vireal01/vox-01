@@ -15,7 +15,7 @@ under `main/` runs the application and its FreeRTOS workers.
 | [`main/controls/`](../main/controls) | BOOT debounce and press duration, panel button debounce, EC11 quadrature decoding and menu navigation. |
 | [`main/display/`](../main/display) | SH1106 I²C driver, bitmap font and menu rendering. |
 | [`main/text/`](../main/text) | Built-in phrases and optional TinyStories inference. |
-| [`main/audio/`](../main/audio) | PicoTTS synthesis, prepared phrase FIFO and PCM5102A I²S playback. |
+| [`main/audio/`](../main/audio) | PicoTTS synthesis, optional CMU SLT and TinyTTSTools PSOLA/Formant engines, prepared phrase FIFO and PCM5102A I²S playback. |
 | [`main/transport/`](../main/transport) | WAV formatting and debug export over the configured serial console. |
 
 Build configuration lives in [`sdkconfig.defaults`](../sdkconfig.defaults).
@@ -63,12 +63,21 @@ fails and is discarded so later text can be prepared. The experimental build
 uses a separate 12 MiB app partition. See the
 [CMU build and limitations](VOICE-ENGINE-EXPERIMENT.md#cmu-slt-firmware-experiment).
 
-The [preset catalog](../main/audio/voice_presets.hpp) separates the
-read-only Pico model from a preset's pitch, rate and gain percentages.
-The menu snapshots a candidate independently of the active preset. The
-PicoTTS adapter maps the selected configuration to native levels, with
-Normal using plain text. The PCM callback briefly yields during long
-renders so the FreeRTOS idle task can run. The opt-in
+The optional TinyTTSTools integration provides Formant and PSOLA alongside
+PicoTTS. The physical Voice button cycles Pico → Formant → PSOLA → Pico, and
+the main menu displays the current renderer inline. There is no separate
+engine/preset screen or selectable Pico preset. Formant and PSOLA map the pots
+left-to-right to pitch, speed and voicing; Voice no longer changes them to F0
+contours. Pico maps the same physical pots to pitch, rate and gain. Pot and
+engine changes invalidate queued renders; audio already playing is unchanged.
+The separate TinyTTS neural voice is not included in the firmware build.
+See [Pico controls](../sample/README.md#controls) and
+[Formant/PSOLA controls](FORMANT-CONTROLS.md).
+
+The [preset catalog](../main/audio/voice_presets.hpp) retains Pico's internal
+normal synthesis configuration. The PicoTTS adapter maps it to native levels,
+with the standard settings using plain text. The PCM callback briefly yields
+during long renders so the FreeRTOS idle task can run. The opt-in
 `VOX_VOICE_PRESETS` experiment shares the catalog and uses its own app
 entry point, fixed phrase and single PSRAM capture buffer. The [evaluation report](../sample/README.md) records the
 control mapping, measurements and capture commands.
@@ -76,9 +85,10 @@ control mapping, measurements and capture commands.
 ESP Timer samples the six [MVP1 panel inputs](MVP1-WIRING.md#проверка-органов-управления)
 every millisecond. Debounced button actions and complete EC11 quadrature
 cycles reach the app through a bounded queue. Encoder taps emit on release.
-Holds emit once after one second. The 128 × 64 SH1106 shows the main menu,
-topic grid, Voice submenu or preset selector. The main menu shows the
-ready count. Control events are recorded on the serial console.
+The encoder hold returns from nested screens. The 128 × 64 SH1106 shows the
+main menu, topic grid and clock controls. The Voice row displays the active
+renderer; the physical Voice button cycles it. The main menu shows the ready
+count. Control events are recorded on the serial console.
 
 The [MVP1 potentiometers](MVP1-WIRING.md#потенциометры-speed-и-chaos)
 use ADC1 oneshot and ESP32-S3 curve-fitting calibration at 6 dB for Speed

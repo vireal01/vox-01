@@ -19,6 +19,8 @@ struct Selection {
     std::uint32_t revision = 0;
     std::uint32_t topic_revision = 0;
     voice::Engine engine = voice::Engine::pico;
+    voice::ToolsPreset tools_preset = voice::ToolsPreset::psola;
+    std::uint32_t controls_revision = 0;
     bool operator==(const Selection&) const = default;
 };
 
@@ -48,14 +50,17 @@ public:
 
     template <typename Invalidate>
     bool select(topics::Topic topic, voice::PresetId preset, Invalidate invalidate,
-                voice::Engine engine = voice::Engine::pico)
+                voice::Engine engine = voice::Engine::pico,
+                voice::ToolsPreset tools_preset = voice::ToolsPreset::psola,
+                std::uint32_t controls_revision = 0)
     {
-        if (selection_.topic == topic && selection_.preset == preset && selection_.engine == engine) {
+        if (selection_.topic == topic && selection_.preset == preset && selection_.engine == engine &&
+            selection_.tools_preset == tools_preset && selection_.controls_revision == controls_revision) {
             return false;
         }
         const bool topic_changed = selection_.topic != topic;
         selection_ = {topic, preset, selection_.revision + 1,
-                      selection_.topic_revision + topic_changed, engine};
+                      selection_.topic_revision + topic_changed, engine, tools_preset, controls_revision};
         if (topic_changed) {
             pending_ = {};
             pending_count_ = 0;

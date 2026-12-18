@@ -681,12 +681,13 @@ for comparison; user evaluation remains pending.
 **Device** — No experiment firmware has been flashed and no new hardware
 measurements or device listening results have been collected.
 
-**Next action** — Connect the experimental interface to the firmware, load
-and budget model assets, implement the Voice Engine menu and trigger/ADC
-snapshots, make TinyTTS allocation failures recoverable, and verify on device. Investigate upstream test failures and
-verify voice-data rights before distributing assets.
+**Next action (TinyTTS neural voice)** — Its host adapter remains separate
+from the firmware. If that voice is pursued, connect it to the firmware, load
+and budget model assets, make allocation failures recoverable, and verify it on
+device. Investigate upstream test failures and verify voice-data rights before
+distributing assets. PSOLA/Formant firmware status is recorded below.
 
-### Streaming phoneme experiment — host prototype, device integration pending
+### Streaming phoneme experiment — firmware integration, device verification pending
 
 **Scope** — The owner supplied a streaming plan: compare PhonemeVocoder and
 PSOLA using the same G2P and recordings, then update PSOLA/Formant parameters
@@ -701,9 +702,108 @@ existing audio path. See [experiment details](VOICE-ENGINE-EXPERIMENT.md).
 snapshot, bounded I2S backpressure, underrun reporting, safe retrigger and
 physical timing/memory verification are not implemented or validated.
 
-**Next action** — Wire a cancellable producer and bounded consumer into the
-existing playback task and control/UI paths, preserve the normal PicoTTS
-mode, load model assets safely, then test on device and reconcile acceptance.
+**Next action (host prototype stage)** — Firmware wiring is recorded in the
+integration update below. Device flash and verification remain pending.
+
+**Firmware integration update** — TinyTTSTools is connected with Formant
+and PSOLA renderers. The phrase producer calls the complete-phrase renderer
+once and captures its PCM into the existing PSRAM slot. The Voice button
+cycles Pico → Formant → PSOLA → Pico. The Voice row shows the selected renderer
+in the main menu; the separate Voice/preset screens and Pico presets have been
+removed. Formant and PSOLA use the three pots for pitch (80–220 Hz), speed
+(0.5–2.0) and voicing (0–1); Voice no longer switches them to F0 contour
+controls. Formant volume is 0.7 and PSOLA volume is 1.0. Pot and renderer
+changes invalidate queued renders; audio already playing is unaffected. See
+[control mapping](FORMANT-CONTROLS.md).
+
+**Target** — ESP-IDF v5.5.1 build passed with TinyStories, PicoTTS and
+TinyTTSTools; the command was
+`IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B build/ttstools -D "SDKCONFIG=$PWD/build/ttstools/sdkconfig" -D COMPONENTS=main -D "EXTRA_COMPONENT_DIRS=$PICO_CHECKOUT" -D "VOX_TTS_TOOLS_DIR=$TOOLS" -D "VOX_LLM_ASSETS=$LLM_ASSETS" build`, with the pinned checkouts and model assets set as described in the README and experiment guide.
+The final image is 0x2fece0 bytes in the 3 MiB app partition, leaving 0x1320 bytes;
+the partition is nearly full. CMU was not included because its generated bank
+is not present in this checkout. The previous PicoTTS + TinyStories + CMU
+image was 9,058,752 bytes in a 12 MiB partition, so the combined build appears
+to fit, but the CMU + TinyTTSTools target combination has not been built.
+
+**Device** — Flashed the app image at offset `0x10000` on the ESP32-S3 rev
+0.2 and verified the image hash; the existing partition table was preserved.
+The serial log showed TinyTTSTools selection and a PSOLA phrase prepared in
+5.536 s. That first image triggered the task watchdog during synthesis, so a
+bounded-chunk `vTaskDelay(1)` yield was added and the rebuilt image was flashed
+again with a verified hash. The latest flashed image adds live overlay labels
+and values for the active TinyTTSTools controls (Pitch/Speed/Voicing or
+F0 Start/Mid/End while Voice is held). That capture did not include another
+TinyTTSTools render or a physical check of displayed values. The renderer-cycle
+update below replaces the old Voice hold behavior.
+
+**Implementation experiment** — The owner requested matching the host
+complete-phrase call pattern, because the host samples sounded better than
+PSOLA on the ESP32. The firmware now passes a phrase-wide settings snapshot to
+`sayPhonemesWithParams` once instead of manually calling the stream adapter
+and refreshing ADC values at each phoneme. The upstream PSOLA/Formant default
+implementation of `sayPhonemesWithParams` still synthesizes each phoneme in
+isolation; this change tests fixed controls and the adapter call path, not
+cross-phoneme acoustic context. The yield callback runs after PCM writes.
+**Host** — Existing `experiment_tools_test.cpp` and
+`experiment_stream_test.cpp` host checks passed after the change. The latter
+continues to cover the retained streaming API.
+
+**Target** — The TinyTTSTools profile was rebuilt with
+`IDF_COMPONENT_MANAGER=0 IDF_TARGET=esp32s3 idf.py -B build/ttstools -D "SDKCONFIG=$PWD/build/ttstools/sdkconfig" -D COMPONENTS=main -D "EXTRA_COMPONENT_DIRS=$PICO_CHECKOUT" -D "VOX_TTS_TOOLS_DIR=$TOOLS" -D "VOX_LLM_ASSETS=$LLM_ASSETS" build`.
+`main/audio/experiment_tools.cpp` uses `-Os` so PSOLA/Formant run optimized
+even with the debug firmware configuration. The final image is 0x2fd950 bytes
+in the 3 MiB app partition, leaving 0x26b0 bytes free. `-O2` was tested but
+exceeded the partition by 0x590 bytes.
+
+**Device** — The app was flashed at offset 0x10000 using esptool with
+`--verify`; the image hash was verified. USB serial showed continuing ADC
+diagnostics at 18–34 seconds after reset, with no watchdog reset in that
+capture. A subsequent PSOLA render of “The water flowed toys in the garden.”
+took 49.469 seconds for 49,280 output frames. TinyStories inference took 747 ms
+in the same phrase preparation. After flashing a `-Os` DSP build, another
+phrase took 46.893 seconds for 44,512 frames, so compiler optimization alone
+did not resolve the delay. The cause was the yield callback running after
+every `Print::write`; upstream outputs silence one sample at a time. The
+callback is now throttled to once per 1,024 output samples. This fix was
+built and flashed. TinyTTSTools phrase preparation then took 3.010 s for
+38,352 output frames (2.40 s audio), 6.036 s for 70,944 frames (4.43 s), and
+7.170 s for 67,248 frames (4.20 s). Trigger and Repeat remained responsive;
+no watchdog reset appeared in the captured interval. The final image is
+0x2fd950 bytes, leaving 0x26b0 bytes in the app partition.
+
+**Next action** — Render the same text on the host and device with fixed
+controls, then compare their WAVs by listening. Check the renderer cycle,
+Formant/PSOLA controls, playback and WAV export. Measure memory as well as time.
+Retain the CMU profile separately until the combined asset build is verified.
+
+**Latest Voice UI update (owner-approved)** — The Voice button now advances
+Pico → Formant → PSOLA → Pico on each press. Holding it does not change control
+assignments. The main menu shows the active renderer inline and has no Voice
+submenu or Pico preset selector. The three pots continue to control Pico
+Pitch/Rate/Gain or Formant/PSOLA Pitch/Speed/Voicing.
+
+**Target** — `ninja -C build/ttstools` passed. The 0x2fd4d0-byte app leaves
+0x2b30 bytes in the 3 MiB application partition.
+
+**Device** — The app was written at 0x10000 with `esptool --verify`; image
+SHA-256: `202134c23c7b711f702c551c6705ad22e39fcd03b1b0a535cf0a7f9a8d138941`.
+The board hard-reset after flashing. Physical confirmation of all three Voice
+button states and audio remains pending.
+
+**Pico Rate limit update** — Limited the Pico Rate potentiometer to 20–250%
+(end-to-end) while retaining the engine/API's broader supported range. The OLED
+shows the same mapped value.
+
+**Target** — `ninja -C build/ttstools` passed. The 0x2fd4c0-byte app leaves
+0x2b40 bytes in the 3 MiB application partition.
+
+**Device** — App written at 0x10000 with `esptool --verify`; SHA-256:
+`10defae66fe3cb2a07234c76f89b38993cfd1d90e01327c4449f96126c8a23d4`.
+The board hard-reset after flashing. Physical confirmation of the 250% endpoint
+remains pending.
+
+**Next action** — Press Voice through all three renderers, confirm the inline
+name on the OLED, and listen to Formant and PSOLA with the fixed knob mapping.
 
 ### CMU SLT embedded experiment — implementation, device verification pending
 
@@ -712,7 +812,9 @@ ESP32-S3. Optional experimental firmware adds PICO / CMU SLT under Voice →
 Engine, preserves TinyStories and the PCM5102A pipeline, and keeps Pico as the
 default. CMU uses a generated one-unit-per-pair bank, not the earlier
 phrase-specific contextual selector. TinyTTS, PSOLA and Formant remain host
-prototypes rather than selectable firmware voices. See [build and selection](VOICE-ENGINE-EXPERIMENT.md#cmu-slt-firmware-experiment).
+prototypes rather than selectable voices in this CMU profile. The separate
+TinyTTSTools profile exposes PSOLA/Formant; TinyTTS remains host-only.
+See [build and selection](VOICE-ENGINE-EXPERIMENT.md#cmu-slt-firmware-experiment).
 
 **Host** — `tests/cmu_menu_test.cpp` passed menu confirm/cancel, FIFO invalidation
 and stale-entry rejection with `-DVOX_CMU=1`. `tests/cmu_diphone_test.cpp`
@@ -761,10 +863,27 @@ is also a strapping pin. See [wiring and calibration](MVP1-WIRING.md).
 
 **Target** — `IDF_COMPONENT_MANAGER=0 idf.py -B build/llm build` passed with ESP-IDF 5.5.1 and the existing TinyStories and Pico configuration. The 3,015,248-byte image leaves 130,480 bytes in its app partition.
 
-**Device** — Not flashed or tested. Tone does not yet control a sound parameter; the current potentiometer path provides diagnostics.
+**Pico controls update** — With explicit owner approval, the three pots now map
+left-to-right to the top-to-bottom controls: left Pitch (50–200%), center
+Rate (20–250%), right Gain (0–200%, centered on the normal 100% level). Pot movement invalidates
+queued Pico phrases; OLED overlays show the effective values. The Voice
+button cycles renderers and does not change Pico controls. Gain is kept within a practical range around the
+engine's normal level.
 
-**Next action** — Verify the wiring and startup constraints, measure Tone's
-endpoints and direction, then exercise all three channels on the device.
+**Target** — `ninja -C build/ttstools` passed with the existing ESP-IDF 5.5.1
+configuration. The 0x2fdbe0-byte image leaves 0x2420 bytes in the 3 MiB app
+partition.
+
+**Device** — The app was written at 0x10000 with `esptool --verify`; image
+hash: `5e9036cd4ce319bac5f0d8713f178459352f7aa05867b0016b80d913bd403a47`. The board hard-reset and USB logs showed Pico
+phrases preparing. ADC logs showed Speed and Chaos readings changing; Tone
+stayed at its reported endpoint. The OLED values and audible control response
+were not independently observed. Tone wiring and direction remain to be checked.
+
+**Next action** — Confirm on the panel that the corrected left/center/right
+mapping updates the top/middle/bottom values and adjust the expected Pico
+sound parameters.
+Verify Tone travel and wiring.
 
 ## Future milestones
 

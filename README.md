@@ -142,7 +142,7 @@ open phrase.wav
 The Python helper uses pyserial, which is available in the ESP-IDF
 environment. For a port that resets when opened, start the utility with
 `--wait` and press BOOT after a phrase becomes ready. The WAV contains
-the most recent playback for the active topic and voice preset.
+the most recent playback for the active topic and renderer.
 
 ```sh
 python scripts/fetch_wav.py --wait /dev/cu.YOUR_BOARD_PORT phrase.wav
@@ -156,27 +156,12 @@ open the topic grid. Turn through the 16 topics in row order, from Water
 to Void. Passing the middle switches pages in either direction. Tap to
 confirm or hold for one second to cancel. Direction displays Memory.
 
-The optional [CMU SLT experiment](docs/VOICE-ENGINE-EXPERIMENT.md#cmu-slt-firmware-experiment)
-adds an Engine selector under Voice. The default firmware retains its Pico
-preset menu; the CMU build uses a larger application partition.
-
-### Select a voice preset
-
-Tap **Voice**, then tap **Preset**. The Voice submenu shows the Pico
-voice model separately from the active preset. In the selector, turn
-right for the next preset or left for the previous one. The list wraps
-between Normal and Alien. The OLED shows the highlighted preset's pitch
-and rate on a 0–200% scale. Tap to apply or hold for one second to cancel.
-Holding in the Voice submenu returns to the main menu. Normal is selected
-at boot. The [evaluation report](sample/README.md#controls) lists the eight
-configurations.
-
-Confirming a new preset prepares the queued texts again with the new
-settings. Changing topic prepares texts for the new topic. In both cases,
-ongoing playback finishes, and Trigger or BOOT can play a new phrase as
-soon as it is ready. Repeat becomes available after the first playback
-under the new selection. If the screen shows `GENERATING`, wait for a ready
-phrase. Play requests during playback or a WAV download are ignored.
+The Voice button cycles the renderer in this order: **Pico → Formant →
+PSOLA → Pico**. The main menu's Voice row shows the active renderer; tap on
+that row does not open a submenu. Pico has no selectable voice presets in this
+firmware. Its Pitch/Rate/Gain and the Formant/PSOLA controls are shown on the
+OLED when a pot moves. See the [Pico mapping](sample/README.md#controls) and
+[Formant/PSOLA mapping](docs/FORMANT-CONTROLS.md).
 
 ## Try offline text generation
 

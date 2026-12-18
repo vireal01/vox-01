@@ -8,7 +8,7 @@
 
 namespace panel {
 
-enum class Event { encoder_left, encoder_right, encoder_clicked, encoder_held, trigger, repeat, voice };
+enum class Event { encoder_left, encoder_right, encoder_clicked, encoder_held, trigger, repeat, voice, voice_released };
 
 inline constexpr std::array kButtonEvents{
     Event::encoder_clicked, Event::trigger, Event::repeat, Event::voice,
@@ -44,6 +44,8 @@ public:
                 button.stable = button.raw;
                 if (button.stable) {
                     emit(kButtonEvents[i]);
+                } else if (kButtonEvents[i] == Event::voice) {
+                    emit(Event::voice_released);
                 }
             }
         }
