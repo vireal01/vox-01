@@ -13,6 +13,7 @@ esp_err_t initialize();
 
 void configure_clock(int bpm, bool enabled, int volume);
 unsigned beat_count();
+std::uint32_t played_sample_position();
 // Continuously owns I2S and mixes speech and metronome into the same stream.
 void run(QueueHandle_t requests, TaskHandle_t app);
 

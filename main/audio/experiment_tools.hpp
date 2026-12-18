@@ -4,6 +4,7 @@
 #include <span>
 #include <string_view>
 #include <vector>
+#include "viseme.hpp"
 
 namespace voice_experiment {
 
@@ -31,14 +32,16 @@ using RenderYield = void (*)(void* context);
 // that phoneme. Empty overrides apply pitch_hz and speed to the whole phrase.
 RenderResult render_tools(Vocoder vocoder, std::string_view text, float pitch_hz,
                           float speed, std::span<std::int16_t> output,
-                          std::span<const PhonemeParams> overrides = {});
+                          std::span<const PhonemeParams> overrides = {},
+                          VisemeTimeline* visemes = nullptr);
 
 // Render the complete phrase with one fixed parameter snapshot. The optional
 // yield callback runs after each PCM write so embedded callers can service
 // FreeRTOS while the vocoder processes a phrase.
 RenderResult render_tools(Vocoder vocoder, std::string_view text,
                           PhonemeParams params, std::span<std::int16_t> output,
-                          RenderYield yield = nullptr, void* yield_context = nullptr);
+                          RenderYield yield = nullptr, void* yield_context = nullptr,
+                          VisemeTimeline* visemes = nullptr);
 
 // Synchronous producer API. Call from a synthesis task, never an audio DMA
 // callback. The sink may block for backpressure and returns false to cancel.

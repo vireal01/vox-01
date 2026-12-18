@@ -883,23 +883,108 @@ mapping updates the top/middle/bottom values and adjust the expected Pico
 sound parameters.
 Verify Tone travel and wiring.
 
+### Voice engine OLED images — implementation, visual acceptance pending
+
+**Approved scope** — The owner approved adding the supplied 128 × 64 images
+for Pico, Formant and PSOLA. Show the selected engine's thinking image during
+text/PCM preparation, its speaking image during playback, and the existing menu
+when neither is active. Speaking has priority if playback overlaps preparation.
+
+**Implementation** — The six monochrome PNGs are checked in as SH1106 page
+bitmaps in `main/display/engine_artwork.hpp`. The phrase producer publishes its
+render state atomically; display updates remain in the app task.
+
+**Target** — ESP-IDF 5.5.1 build passed with the TinyStories + TinyTTSTools
+configuration using the existing `build/ttstools` setup and Ninja. Image size
+is 0x2fef60 bytes; 0x10a0 bytes remain in the 3 MiB app partition.
+
+**Device** — Flashed the bootloader, app and partition table to the ESP32-S3
+on `/dev/cu.usbmodem14301` with esptool `--verify`. The device was identified
+as ESP32-S3 revision 0.2 and hard-reset after writing. Physical confirmation
+of all three character/state pairs and return to menu remains pending.
+
+**Next action** — Check the OLED during phrase preparation and playback for
+Pico, Formant and PSOLA, then confirm that the menu returns while idle.
+
+### VOX-20 character lip sync — firmware implemented, device acceptance pending
+
+**Implementation** — The supplied packed mouth assets replace static speaking
+frames. Formant/PSOLA append viseme events at each production phone render's
+actual output sample offset; Pico uses a 50 ms gated amplitude envelope. The
+app uses the I²S cursor with a 32 ms DMA correction and sends only the changed
+mouth pages, capped at 20 Hz, over the existing 100 kHz SH1106 bus. Redundant consecutive poses
+are merged. No partition change or flash was performed.
+
+**Host** — `tests/viseme_test.cpp` passed all ARPAbet groups, stress digits,
+silence/unknown fallback, merge and boundary lookup. `tests/experiment_tools_test.cpp`
+passed with assertions that Formant and PSOLA timelines start at zero, remain
+ordered and end within rendered PCM. `VOX_CHARACTER_ASSET_DIR=ASSET_DIRECTORY
+python3 -m unittest tests/test_viseme_assets.py -v` reconstructed all 15 PNG
+frames from the supplied base/patch data exactly. `tools/import_visemes.py`
+reproduced the checked-in header byte for byte.
+
+**Target** — The ESP-IDF 5.5.1 TinyStories + TinyTTSTools target build passed
+with the existing 3 MiB app partition. The image is 0x2ffd80 bytes; 0x280
+bytes remain. `sdkconfig` selects 16 MiB flash; the prior physical device log
+reported 16,777,216 bytes. Static timelines add 3,852 bytes across the three
+phrase slots. Runtime heap delta was not measured.
+
+**Device** — Identified ESP32-S3 rev 0.2 with 16 MiB flash and 8 MiB PSRAM.
+Wrote only the app at `0x10000` using the existing `flash_app_args` workflow;
+`esptool --verify` confirmed the image hash
+`14a0a35c6edb25e98aa3b244a4e564f870a01324aaac86c8af97e1142191b331` and
+the board hard-reset. Boot logs reported the expected 3 MiB factory partition;
+the SH1106 responded at `0x3c` and accepted its full initial frame. The I²C
+driver emitted a pull-up resistance warning. Two Pico phrases were prepared
+successfully (52,416 and 51,008 frames). The captured log contained no
+Trigger/Repeat or playback-start event, so it does not exercise mouth
+animation. OLED pose visibility, transfer duration, audio-to-mouth offset,
+sound/dropout regression, repeat, rapid triggers and overlay behavior remain
+unverified on hardware.
+
+**Voice-switch crash — fixed and verified on device** — The previous image
+rebooted on Pico → Formant with an MMU fault in `gdma_default_tx_isr`.
+The decoded Core 1 trace put the stack pointer for `vox_prepare` below the
+6 KiB stack while Formant was generating samples. The DMA handler read a
+corrupted channel pointer. TinyTTSTools builds now reserve 12 KiB for
+`vox_prepare`, and viseme resets clear the event count in place. The
+diagnostic OLED handoff and idle-write suppression were removed.
+
+**Host** — `viseme_test`, `experiment_tools_test` and `experiment_stream_test`
+passed. Commands used the macOS SDK C++ headers (`SDK_CPP_HEADERS`) and the
+pinned TinyTTSTools checkout (`TOOLS`).
+
+```sh
+c++ -isystem "$SDK_CPP_HEADERS" -std=c++20 -Wall -Wextra -Werror -I main tests/viseme_test.cpp -o "$OUT/viseme_test" && "$OUT/viseme_test"
+for test in experiment_tools_test experiment_stream_test; do
+  c++ -isystem "$SDK_CPP_HEADERS" -std=c++20 -I main -I "$TOOLS/src" "tests/$test.cpp" main/audio/experiment_tools.cpp -o "$OUT/$test" && "$OUT/$test"
+done
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p test_fetch_wav.py -v
+```
+
+All eight WAV receiver tests passed.
+
+**Target** — `ninja -C build/ttstools` exited 0 with ESP-IDF 5.5.1.
+The image is 0x2ffd60 bytes and leaves 0x2a0 bytes in the app partition.
+With the same ESP-IDF environment, `IDF_COMPONENT_MANAGER=0 ninja -C build/baseline`
+also exited 0 (0x1dbf60 bytes).
+
+**Device** — From `build/ttstools`, wrote and verified the app at 0x10000
+with `python -m esptool --chip esp32s3 -p "$PORT" -b 460800 --before usb_reset --after watchdog_reset write_flash --verify @flash_app_args`.
+Image SHA-256: `7f4260cfc30041050bc5a52b0c9a075f8f2e9b39df64beff811fed670e51903c`.
+The USB log covered Pico → Formant → PSOLA → Pico, with prepared PCM and
+Trigger events for all three renderers and no panic or reset during the test.
+The owner confirmed the panel test passed.
+
+**Next action** — Resume lip-sync acceptance on hardware. Check pose
+visibility, audio-to-mouth offset, OLED transfer duration, audio dropouts,
+Repeat, rapid triggers and overlays. WAV export was not exercised in this
+device run.
+
 ## Future milestones
 
 These are proposed scopes. Each needs explicit approval to become active.
 Desktop sound and hardware work can run independently when approved.
-
-### Voice engine characters and animations — proposed, not active
-
-Create three distinct visual characters for Pico, Formant and PSOLA. Show the
-selected character thinking while text is generated and speaking during audio
-playback, synchronized with the existing generation and playback states. Fit
-the artwork and animation to the current 128 × 64 OLED. Acceptance requires
-each renderer to show the matching character and the correct thinking or
-speaking animation during its corresponding operation, without delaying text
-generation, display input handling or audio playback. Agree on the visual
-design and animation states before implementation; this scope needs explicit
-approval before work starts. The intended experience is recorded in
-[CONCEPT.md](CONCEPT.md).
 
 | Milestone | Scope | Acceptance |
 | --- | --- | --- |

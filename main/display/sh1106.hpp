@@ -23,6 +23,8 @@ public:
 
     esp_err_t initialize(const oled::Frame& frame);
     esp_err_t show(const oled::Frame& frame) const;
+    esp_err_t show_region(const oled::Frame& frame, std::size_t x, std::size_t width,
+                          std::size_t first_page, std::size_t page_count) const;
 
 private:
     Config config_;

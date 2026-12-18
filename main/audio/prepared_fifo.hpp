@@ -10,6 +10,7 @@
 #include "text/tinystories.hpp"
 #include "text/topic.hpp"
 #include "voice_presets.hpp"
+#include "viseme.hpp"
 
 namespace phrase_bank {
 
@@ -29,6 +30,7 @@ struct PreparedPhrase {
     PcmAudio audio{};
     std::uint32_t id = 0;
     Selection selection{};
+    voice_experiment::VisemeTimeline visemes{};
 
     bool matches(Selection active) const { return selection == active; }
 };

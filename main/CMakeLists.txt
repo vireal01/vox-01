@@ -36,6 +36,14 @@ if(VOX_TTS_TOOLS_DIR)
     set(voice_experiment_sources "audio/experiment_tools.cpp")
 endif()
 
+# Keep the OLED/phrase path compact; the experimental profile is close to the
+# fixed factory app partition and these translation units now include the
+# character viseme renderer and timing metadata.
+if(NOT CMAKE_SCRIPT_MODE_FILE)
+    set_source_files_properties("main.cpp" "display/menu_screen.cpp" "display/sh1106.cpp"
+                                PROPERTIES COMPILE_OPTIONS "-Os")
+endif()
+
 if(VOX_TINYTTS_DIR)
     if(NOT EXISTS "${VOX_TINYTTS_DIR}/src/TinyTTS.h")
         message(FATAL_ERROR "VOX_TINYTTS_DIR must point to a TinyTTS checkout")

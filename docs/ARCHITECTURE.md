@@ -70,6 +70,9 @@ engine/preset screen or selectable Pico preset. Formant and PSOLA map the pots
 left-to-right to pitch, speed and voicing; Voice no longer changes them to F0
 contours. Pico maps the same physical pots to pitch, rate and gain. Pot and
 engine changes invalidate queued renders; audio already playing is unchanged.
+The phrase producer reserves a 12 KiB FreeRTOS stack in TinyTTSTools builds
+for the vocoders' per-phoneme DSP. Other profiles reserve 6 KiB. Resetting a
+viseme timeline only resets its event count.
 The separate TinyTTS neural voice is not included in the firmware build.
 See [Pico controls](../sample/README.md#controls) and
 [Formant/PSOLA controls](FORMANT-CONTROLS.md).
@@ -81,6 +84,25 @@ during long renders so the FreeRTOS idle task can run. The opt-in
 `VOX_VOICE_PRESETS` experiment shares the catalog and uses its own app
 entry point, fixed phrase and single PSRAM capture buffer. The [evaluation report](../sample/README.md) records the
 control mapping, measurements and capture commands.
+
+`main/display/engine_artwork.hpp` retains the three thinking frames.
+`main/display/viseme_artwork.hpp` contains three closed full frames and four
+replacement patches per renderer, packed in SH1106 page-major order. Formant
+and PSOLA timelines are captured in the same render pass: each production
+`sayPhoneme()` call marks the current output PCM sample count before writing
+that phone. This preserves the pinned vocoder sequence and counts PSOLA's
+2× output-rate conversion. A bounded 256-event timeline is retained with each
+prepared phrase for Repeat. Pico uses a gated 50 ms absolute-mean envelope from
+dry prepared PCM; it is an amplitude animation, not phoneme alignment.
+Regenerate the packed header with
+`python3 tools/import_visemes.py ASSET_DIRECTORY main/display/viseme_artwork.hpp`;
+the asset host test checks the source PNG geometry and exact patch reconstruction.
+
+The playback task publishes an atomic PCM cursor corrected by four 128-frame
+DMA blocks. The app selects the latest event at that cursor. The SH1106 updates
+only the fixed mouth rectangle at 100 kHz; menu/thinking/engine transitions
+still use full frames. Speaking takes priority if playback overlaps preparation. The normal
+menu returns when both operations are idle. Display I/O stays in the app task.
 
 ESP Timer samples the six [MVP1 panel inputs](MVP1-WIRING.md#проверка-органов-управления)
 every millisecond. Debounced button actions and complete EC11 quadrature

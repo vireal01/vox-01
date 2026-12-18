@@ -114,3 +114,23 @@ esp_err_t Sh1106::show(const oled::Frame& frame) const
     }
     return ESP_OK;
 }
+
+esp_err_t Sh1106::show_region(const oled::Frame& frame, std::size_t x, std::size_t width,
+                              std::size_t first_page, std::size_t page_count) const
+{
+    if (!device_ || width == 0 || x + width > oled::kWidth || first_page + page_count > oled::kPages ||
+        x + config_.column_offset + width > kControllerWidth) return ESP_ERR_INVALID_ARG;
+    std::array<std::uint8_t, oled::kWidth + 1> pixels{};
+    pixels[0] = kData;
+    for (std::size_t page = first_page; page < first_page + page_count; ++page) {
+        const auto column = x + config_.column_offset;
+        const std::uint8_t address[] = {kCommand, static_cast<std::uint8_t>(0xb0 | page),
+            static_cast<std::uint8_t>(column & 0x0f), static_cast<std::uint8_t>(0x10 | (column >> 4))};
+        ESP_RETURN_ON_ERROR(i2c_master_transmit(device_, address, sizeof(address), kTimeoutMs),
+                            kTag, "Set OLED partial page %u", static_cast<unsigned>(page));
+        std::copy_n(frame[page].begin() + x, width, pixels.begin() + 1);
+        ESP_RETURN_ON_ERROR(i2c_master_transmit(device_, pixels.data(), width + 1, kTimeoutMs),
+                            kTag, "Write OLED partial page %u", static_cast<unsigned>(page));
+    }
+    return ESP_OK;
+}

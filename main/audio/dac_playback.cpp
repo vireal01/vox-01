@@ -24,6 +24,7 @@ std::atomic<int> clock_bpm{120};
 std::atomic<int> click_volume{50};
 std::atomic<bool> click_enabled{false};
 std::atomic<unsigned> beats{0};
+std::atomic<std::uint32_t> playback_position{0};
 QueueHandle_t beat_events = nullptr;
 esp_timer_handle_t clock_timer = nullptr;
 musical_clock::Clock* clock_state = nullptr;
@@ -166,6 +167,7 @@ void dac_playback::configure_clock(int bpm, bool enabled, int volume)
 }
 
 unsigned dac_playback::beat_count() { return beats.load(); }
+std::uint32_t dac_playback::played_sample_position() { return playback_position.load(std::memory_order_acquire); }
 
 void dac_playback::run(QueueHandle_t requests, TaskHandle_t app)
 {
@@ -175,7 +177,10 @@ void dac_playback::run(QueueHandle_t requests, TaskHandle_t app)
     int click_left = 0;
     for (;;) {
         if (!phrase && drain == 0) {
-            if (xQueueReceive(requests, &phrase, 0) == pdTRUE) position = 0;
+            if (xQueueReceive(requests, &phrase, 0) == pdTRUE) {
+                position = 0;
+                playback_position.store(0, std::memory_order_release);
+            }
         }
         const bool enabled = click_enabled.load();
         const int volume = click_volume.load();
@@ -196,7 +201,11 @@ void dac_playback::run(QueueHandle_t requests, TaskHandle_t app)
             stereo[2 * i] = stereo[2 * i + 1] = sample * std::int32_t{65536};
         }
         if (write_block() != ESP_OK) { vTaskDelay(pdMS_TO_TICKS(10)); continue; }
+        if (phrase) playback_position.store(static_cast<std::uint32_t>(position > kFramesPerBlock * kDmaBlocks ? position - kFramesPerBlock * kDmaBlocks : 0), std::memory_order_release);
         if (phrase && position == phrase->audio.samples.size()) { phrase = nullptr; drain = kDmaBlocks; }
-        else if (drain > 0 && --drain == 0) xTaskNotifyGive(app);
+        else if (drain > 0) {
+            playback_position.fetch_add(kFramesPerBlock, std::memory_order_release);
+            if (--drain == 0) xTaskNotifyGive(app);
+        }
     }
 }
