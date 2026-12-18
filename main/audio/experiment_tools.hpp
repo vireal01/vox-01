@@ -13,6 +13,11 @@ struct PhonemeParams {
     float pitch_hz = 0;
     float speed = 1;
     std::uint16_t duration_ms = 0;
+    float volume = 1;
+    float voicing = 1;
+    float f0_start_ratio = 1;
+    float f0_mid_ratio = 1;
+    float f0_end_ratio = 1;
 };
 
 struct RenderResult {
@@ -20,11 +25,20 @@ struct RenderResult {
     std::size_t samples = 0;
 };
 
+using RenderYield = void (*)(void* context);
+
 // The result is mono PCM16 at 16 kHz. A duration override replaces speed for
 // that phoneme. Empty overrides apply pitch_hz and speed to the whole phrase.
 RenderResult render_tools(Vocoder vocoder, std::string_view text, float pitch_hz,
                           float speed, std::span<std::int16_t> output,
                           std::span<const PhonemeParams> overrides = {});
+
+// Render the complete phrase with one fixed parameter snapshot. The optional
+// yield callback runs after each PCM write so embedded callers can service
+// FreeRTOS while the vocoder processes a phrase.
+RenderResult render_tools(Vocoder vocoder, std::string_view text,
+                          PhonemeParams params, std::span<std::int16_t> output,
+                          RenderYield yield = nullptr, void* yield_context = nullptr);
 
 // Synchronous producer API. Call from a synthesis task, never an audio DMA
 // callback. The sink may block for backpressure and returns false to cancel.

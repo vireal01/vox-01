@@ -8,8 +8,50 @@
 
 namespace voice {
 
-enum class Engine { pico, cmu };
-constexpr std::string_view engine_name(Engine e) { return e == Engine::cmu ? "CMU SLT" : "PICO"; }
+enum class Engine { pico, cmu, tinyttstools };
+constexpr std::string_view engine_name(Engine e) {
+    switch (e) {
+    case Engine::pico: return "PICO";
+    case Engine::cmu: return "CMU SLT";
+    case Engine::tinyttstools: return "TinyTTSTools";
+    }
+    return "?";
+}
+
+enum class ToolsPreset { psola, formant };
+inline constexpr std::array<ToolsPreset, 2> kToolsPresets{ToolsPreset::psola, ToolsPreset::formant};
+inline constexpr std::array<std::string_view, 2> kToolsPresetNames{"PSOLA", "FORMANT"};
+constexpr std::size_t tools_index(ToolsPreset id) { return static_cast<std::size_t>(id); }
+constexpr std::string_view tools_preset_name(ToolsPreset id) { return kToolsPresetNames[tools_index(id)]; }
+constexpr std::string_view selected_name(Engine engine, ToolsPreset tools_preset)
+{
+    if (engine == Engine::pico) return "PICO";
+    if (engine == Engine::tinyttstools) return tools_preset_name(tools_preset);
+    return engine_name(engine);
+}
+
+constexpr std::size_t engine_count() {
+    return 1
+#ifdef VOX_CMU
+        + 1
+#endif
+#ifdef VOX_TTS_TOOLS
+        + 1
+#endif
+        ;
+}
+
+constexpr Engine engine_at(std::size_t index) {
+    if (index == 0) return Engine::pico;
+#ifdef VOX_CMU
+    if (index == 1) return Engine::cmu;
+    index--;
+#endif
+#ifdef VOX_TTS_TOOLS
+    if (index == 1) return Engine::tinyttstools;
+#endif
+    return Engine::pico;
+}
 
 struct Model {
     unsigned id;

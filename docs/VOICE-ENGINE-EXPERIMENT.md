@@ -1,7 +1,12 @@
 # Voice engine experiment — work in progress
 
-The production firmware uses PicoTTS. The experiment is intended to compare
-TinyTTS, PSOLA and Formant without changing the normal PicoTTS path. The TinyTTS, PSOLA and Formant adapters are **not connected to the firmware menu, trigger, ADC or DAC**. A separate experimental build adds CMU SLT alongside PicoTTS as described below.
+The current ESP32-S3 firmware offers PicoTTS, Formant and PSOLA. The
+physical Voice button cycles these renderers in that order; the main menu shows
+the selected name inline. TinyTTS remains host-only. Target builds and app
+flashing pass. Device timing has been measured, while listening comparisons,
+exported device WAV comparison and full control verification remain open. A
+separate optional CMU SLT build is documented below, but the current three-mode
+Voice cycle does not select CMU.
 
 ## Dependencies and format
 
@@ -65,15 +70,20 @@ so measure that cost and verify its terms before choosing it for firmware.
 
 ## Results and remaining work
 
-No device measurements or device recordings have been collected.
-The candidate TinyTTSTools revision's upstream suite had 12 of 14 host test
-executables pass; audio-format decoding and one PSOLA rising-pitch assertion
-failed. The adapter has no UI integration, device benchmark or on-device memory
-measurements yet. The host streaming prototype reads controls immediately
-before each phoneme and emits up to 160 mono PCM16 samples per sink call;
-the sink may apply backpressure or cancel. PSOLA still constructs internal
-per-phoneme buffers before writing, so the 160-sample sink is not an upper
-bound on the vocoder's total memory or latency. No device I2S queue is wired.
+No device listening results or exported device WAV comparisons have been
+collected for TinyTTS, PSOLA or Formant. PSOLA-profile TinyTTSTools phrase
+preparation on ESP32-S3 took 3.010 s for 38,352 output frames after throttling
+the firmware yield callback; other observed phrases took 6.036 s and 7.170 s.
+The candidate TinyTTSTools revision's upstream suite had 12
+of 14 host test executables pass; audio-format decoding and one PSOLA
+rising-pitch assertion failed. The firmware profile exposes PSOLA and Formant
+presets and applies the control mapping in
+[FORMANT-CONTROLS.md](FORMANT-CONTROLS.md). The phrase producer calls the
+complete-phrase adapter once with one control snapshot and stores the result
+in the prepared-phrase slot; it does not send synthesis chunks directly to
+I²S DMA while rendering. The adapter yields after PCM writes to service the
+watchdog. PSOLA still allocates internal per-phoneme buffers, so the phrase
+buffer bound does not bound total vocoder memory or latency.
 The diagnostic PhonemeVocoder receives the whole phoneme sequence so it can
 use adjacent-phoneme context; its rate behavior is not equivalent to PSOLA's
 stretching and it does not support independent pitch. The candidate TinyTTS allocator calls
@@ -166,10 +176,31 @@ fixed versus changing controls at phoneme index 8. They demonstrate host
 rendering, not physical potentiometers, DMA, underruns or analog output.
 Generated audio is local and not a versioned project asset.
 
+## TinyTTSTools PSOLA/Formant firmware profile
+
+With the pinned TinyTTSTools checkout in `TOOLS`, PicoTTS checkout in
+`PICO_CHECKOUT`, and optional TinyStories assets in `LLM_ASSETS`, build the
+three-mode Pico/Formant/PSOLA firmware with the default 3 MiB application
+partition:
+
+```sh
+IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B build/ttstools \
+  -D "SDKCONFIG=$PWD/build/ttstools/sdkconfig" \
+  -D COMPONENTS=main -D "EXTRA_COMPONENT_DIRS=$PICO_CHECKOUT" \
+  -D "VOX_TTS_TOOLS_DIR=$TOOLS" -D "VOX_LLM_ASSETS=$LLM_ASSETS" build
+```
+
+Omit `VOX_LLM_ASSETS` when building with the built-in text phrases. This
+profile does not include CMU or the separate TinyTTS neural voice. The tested
+TinyStories image is nearly full in the 3 MiB partition; its size and remaining
+space are recorded in [PLAN.md](PLAN.md#streaming-phoneme-experiment--firmware-integration-device-verification-pending).
+
 ## CMU SLT firmware experiment
 
-The optional CMU build retains PicoTTS and its presets and adds `CMU SLT`
-under Voice → Engine. The compact SLT bank contains one selected diphone
+The optional CMU build links `CMU SLT` alongside PicoTTS and TinyTTSTools.
+The current Voice-button cycle intentionally exposes only Pico, Formant and
+PSOLA, so CMU is not panel-selectable in this UI. The compact SLT bank
+contains one selected diphone
 per pair. It does not use PSOLA; pitch, rate and Pico presets do not apply.
 Changing engine invalidates prepared PCM but retains generated text so the
 bank is refilled for the selected engine. Missing pairs try a transition via
@@ -201,7 +232,5 @@ weights remain untracked. The experimental partition table reserves a 12 MiB
 application partition; flashing it overwrites the existing partition table
 and application. Back up the entire flash before changing partition layouts.
 
-To select on the panel: main menu → Voice → rotate to Engine → press →
-rotate to CMU SLT → press → hold to return. The current preset is shown as
-N/A for CMU. Selecting PICO restores the Pico preset controls. Both engine
-selection and existing clock settings reset on reboot.
+This legacy CMU profile has no selection path in the current three-mode
+Voice UI. The current Voice cycle and engine name reset to Pico on reboot.

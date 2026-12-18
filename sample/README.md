@@ -27,6 +27,13 @@ unrepresentable settings with `ESP_ERR_INVALID_ARG`. Pico's tokenizer also
 accepts percent-suffixed relative syntax, with optional signed offsets
 around 100% and a 50–200% factor range. The typed API uses integer
 levels so the settings refer consistently to the startup voice.
+
+In the ESP32-S3 firmware, the pots map left-to-right to the top-to-bottom
+Pico controls: left Pitch (50–200%), center Rate (20–250%), right Gain
+(0–200%). Gain is intentionally
+limited to a practical span around the 100% default. Each pot move invalidates
+queued Pico renders so the next prepared phrase uses the displayed settings.
+The Voice button does not change Pico's control mode.
 [Tokenizer range checks and tag parsing](https://github.com/DiUS/esp-picotts/blob/4ff043750e937587194a5cfc7c8b1bfe494183ae/pico/lib/picotok.c)
 · [Pitch and duration controls](https://github.com/DiUS/esp-picotts/blob/4ff043750e937587194a5cfc7c8b1bfe494183ae/pico/lib/picopam.c)
 · [Signal generator initialization and gain](https://github.com/DiUS/esp-picotts/blob/4ff043750e937587194a5cfc7c8b1bfe494183ae/pico/lib/picosig.c)

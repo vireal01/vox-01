@@ -1,5 +1,6 @@
 #include "phrase_bank.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cinttypes>
 #include <mutex>
@@ -11,6 +12,10 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "speech_synthesizer.hpp"
+#include "controls/pot_diagnostics.hpp"
+#ifdef VOX_TTS_TOOLS
+#include "experiment_tools.hpp"
+#endif
 #ifdef VOX_CMU
 #include "cmu_diphone.hpp"
 extern const std::uint8_t cmu_bank_start[] asm("_binary_slt_bin_start");
@@ -31,6 +36,37 @@ phrase_bank::PreparedFifo<Slot*> ready;
 constexpr std::size_t kReadyCount = decltype(ready)::kCapacity;
 constexpr std::size_t kSlotCount = kReadyCount + 1;
 constexpr std::size_t kPcmBytes = kSlotCount * speech::kMaxSamples * sizeof(std::int16_t);
+
+#ifdef VOX_TTS_TOOLS
+struct ToolsRenderContext {
+    voice::ToolsPreset preset;
+};
+
+voice_experiment::PhonemeParams read_phoneme_controls(void* context, std::size_t, const char*)
+{
+    const auto pots = pot::left_to_right(pot::percentages());
+    const auto preset = static_cast<ToolsRenderContext*>(context)->preset;
+    voice_experiment::PhonemeParams params;
+    params.volume = preset == voice::ToolsPreset::formant ? 0.7F : 1.0F;
+    if (pot::ready()) {
+        params.pitch_hz = 80.0F + 1.4F * static_cast<float>(pots[0]);
+        params.speed = 0.5F + 0.015F * static_cast<float>(pots[1]);
+        params.voicing = static_cast<float>(pots[2]) / 100.0F;
+    } else {
+        params.pitch_hz = 120.0F;
+        params.speed = 1.0F;
+        params.voicing = 1.0F;
+    }
+    return params;
+}
+
+void yield_vocoder(void*)
+{
+    // The full-phrase vocoder emits PCM in writes as it processes phonemes.
+    // Yield there so long renders continue to service the task watchdog.
+    vTaskDelay(1);
+}
+#endif
 
 std::mutex ready_mutex;
 std::array<Slot, kSlotCount> slots;
@@ -91,6 +127,22 @@ void produce(void*)
             auto& phrase = slot->phrase;
             phrase.text = pending.text;
             esp_err_t err;
+#if defined(VOX_CMU) || defined(VOX_TTS_TOOLS)
+            if (selection.engine == voice::Engine::tinyttstools) {
+#ifdef VOX_TTS_TOOLS
+                ToolsRenderContext capture{selection.tools_preset};
+                const auto vocoder = selection.tools_preset == voice::ToolsPreset::formant
+                    ? voice_experiment::Vocoder::formant : voice_experiment::Vocoder::psola;
+                const auto params = read_phoneme_controls(&capture, 0, nullptr);
+                const auto result = voice_experiment::render_tools(
+                    vocoder, phrase.text.data(), params, slot->storage, yield_vocoder);
+                err = result.ok ? ESP_OK : ESP_FAIL;
+                if (err == ESP_OK) phrase.audio = {slot->storage.first(result.samples), 16000};
+#else
+                err = ESP_FAIL;
+#endif
+            } else
+#endif
 #ifdef VOX_CMU
             if (selection.engine == voice::Engine::cmu) {
                 const auto rendered = cmu_diphone::render(
@@ -102,8 +154,16 @@ void produce(void*)
             } else
 #endif
             {
+                auto synthesis = preset.synthesis;
+                if (selection.engine == voice::Engine::pico && pot::ready()) {
+                    const auto pots = pot::left_to_right(pot::percentages());
+                    synthesis.pitch_percent = 50 + (150 * pots[0] + 50) / 100;
+                    synthesis.rate_percent = 20 + (230 * pots[1] + 50) / 100;
+                    // A 0–200% span keeps the full pot travel useful around 100%.
+                    synthesis.gain_percent = 2 * pots[2];
+                }
                 err = speech::synthesize(phrase.text.data(), slot->storage, phrase.audio,
-                                         preset.synthesis);
+                                         synthesis);
             }
             if (selection.engine == voice::Engine::pico && err == ESP_ERR_INVALID_SIZE && pending.fallback.front() &&
                 phrase.text != pending.fallback) {
@@ -120,8 +180,8 @@ void produce(void*)
             }
             if (err != ESP_OK) {
                 ESP_LOGW(kTag, "Speech preparation failed: %s", esp_err_to_name(err));
-#ifdef VOX_CMU
-                if (selection.engine == voice::Engine::cmu) {
+#if defined(VOX_CMU) || defined(VOX_TTS_TOOLS)
+                if (selection.engine != voice::Engine::pico) {
                     const std::lock_guard lock(ready_mutex);
                     // A missing transition or oversized render must not block
                     // all later phrases. A changed selection owns its own text.
@@ -190,7 +250,8 @@ esp_err_t phrase_bank::start()
     return ESP_ERR_NO_MEM;
 }
 
-bool phrase_bank::select(topics::Topic topic, voice::PresetId preset, voice::Engine engine)
+bool phrase_bank::select(topics::Topic topic, voice::PresetId preset, voice::Engine engine,
+                         voice::ToolsPreset tools_preset, std::uint32_t controls_revision)
 {
     if (!producer) {
         return false;
@@ -202,7 +263,7 @@ bool phrase_bank::select(topics::Topic topic, voice::PresetId preset, voice::Eng
                 slot->phrase.audio = {};
                 recycle(slot);
                 return text;
-            }, engine)) {
+            }, engine, tools_preset, controls_revision)) {
             return false;
         }
     }
