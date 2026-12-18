@@ -805,16 +805,16 @@ remains pending.
 **Next action** — Press Voice through all three renderers, confirm the inline
 name on the OLED, and listen to Formant and PSOLA with the fixed knob mapping.
 
-### CMU SLT embedded experiment — implementation, device verification pending
+### CMU SLT embedded experiment — evaluated, not selected
 
-**Scope** — Owner approved testing the single-speaker CMU ARCTIC SLT voice on
-ESP32-S3. Optional experimental firmware adds PICO / CMU SLT under Voice →
-Engine, preserves TinyStories and the PCM5102A pipeline, and keeps Pico as the
-default. CMU uses a generated one-unit-per-pair bank, not the earlier
-phrase-specific contextual selector. TinyTTS, PSOLA and Formant remain host
-prototypes rather than selectable voices in this CMU profile. The separate
-TinyTTSTools profile exposes PSOLA/Formant; TinyTTS remains host-only.
-See [build and selection](VOICE-ENGINE-EXPERIMENT.md#cmu-slt-firmware-experiment).
+**Outcome** — The owner evaluated CMU SLT and prefers PicoTTS's sound.
+CMU is not selected for the product voice set, and further device acceptance
+work for this experiment is closed. Its optional firmware profile remains a
+record of the experiment; the current Voice-button cycle remains
+Pico → Formant → PSOLA → Pico. CMU used a generated one-unit-per-pair bank,
+not the earlier phrase-specific contextual selector. TinyTTS, PSOLA and
+Formant remain separate experiments; see
+[build and selection](VOICE-ENGINE-EXPERIMENT.md#cmu-slt-firmware-experiment).
 
 **Host** — `tests/cmu_menu_test.cpp` passed menu confirm/cancel, FIFO invalidation
 and stale-entry rejection with `-DVOX_CMU=1`. `tests/cmu_diphone_test.cpp`
@@ -847,10 +847,8 @@ host framebuffer test, not independently read from the panel. A subsequent
 host-tested fix discards a failed CMU text instead of retrying it indefinitely;
 that fix passed the target build but has not been flashed or tested on device.
 
-**Next action** — Flash and verify the queue-error fix and main-screen label on
-the panel; compare CMU
-and Pico through repeated playback and WAV export. Investigate missing pairs,
-measure peak memory and assess voice quality over varied generated text.
+No further CMU firmware, panel, playback or WAV checks are planned unless the
+owner reopens the experiment.
 
 ### Third potentiometer — implementation, verification pending
 
@@ -889,6 +887,19 @@ Verify Tone travel and wiring.
 
 These are proposed scopes. Each needs explicit approval to become active.
 Desktop sound and hardware work can run independently when approved.
+
+### Voice engine characters and animations — proposed, not active
+
+Create three distinct visual characters for Pico, Formant and PSOLA. Show the
+selected character thinking while text is generated and speaking during audio
+playback, synchronized with the existing generation and playback states. Fit
+the artwork and animation to the current 128 × 64 OLED. Acceptance requires
+each renderer to show the matching character and the correct thinking or
+speaking animation during its corresponding operation, without delaying text
+generation, display input handling or audio playback. Agree on the visual
+design and animation states before implementation; this scope needs explicit
+approval before work starts. The intended experience is recorded in
+[CONCEPT.md](CONCEPT.md).
 
 | Milestone | Scope | Acceptance |
 | --- | --- | --- |
