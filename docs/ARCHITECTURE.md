@@ -82,11 +82,12 @@ ready count. Control events are recorded on the serial console.
 
 The [MVP1 potentiometers](MVP1-WIRING.md#потенциометры-speed-и-chaos)
 use ADC1 oneshot and ESP32-S3 curve-fitting calibration at 6 dB for Speed
-and 2.5 dB for Chaos. A low-priority FreeRTOS task takes the median of five
+and 2.5 dB for Chaos and Tone. Tone uses provisional travel limits pending
+measurement. A low-priority FreeRTOS task takes the median of five
 reads per channel every 20 ms, smooths voltage and applies
 separate calibrated limits and endpoint dead zones. It logs raw, mV and
 normalized readings. A saturated ADC channel holds its last valid position
-and logs a warning while the other channel continues to update.
+and logs a warning while the other channels continue to update.
 
 ### Optional on-device text generation
 

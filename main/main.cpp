@@ -198,6 +198,9 @@ extern "C" void app_main()
     bool playing = false;
     playback::QuantizedTrigger pending;
     bool displayed_pending = false;
+    bool pots_overlay = false;
+    TickType_t pots_overlay_until = 0;
+    unsigned seen_pot_movement = pot::movement_count();
     const auto eligible_for_repeat = [&] {
         return latest && latest->matches(selection);
     };
@@ -279,9 +282,18 @@ extern "C" void app_main()
             start_playback(repeat);
         }
         const auto ready = phrase_bank::ready_count();
+        const auto now_ticks = xTaskGetTickCount();
+        const auto pot_movement = pot::movement_count();
+        if (pot_movement != seen_pot_movement) {
+            seen_pot_movement = pot_movement;
+            pots_overlay = true;
+            pots_overlay_until = now_ticks + pdMS_TO_TICKS(1000);
+        }
+        if (pots_overlay && static_cast<int32_t>(now_ticks - pots_overlay_until) >= 0) pots_overlay = false;
         if (display_status == ESP_OK &&
-            (menu != displayed_menu || ready != displayed_ready || playing != displayed_playing || beat != displayed_beat || pending.pending() != displayed_pending)) {
-            show_frame(display, oled::menu_frame(menu, ready, playing, bank_status == ESP_OK, beat, pending.pending()));
+            (pots_overlay || menu != displayed_menu || ready != displayed_ready || playing != displayed_playing || beat != displayed_beat || pending.pending() != displayed_pending)) {
+            if (pots_overlay) show_frame(display, oled::pots_frame(pot::percentages()));
+            else show_frame(display, oled::menu_frame(menu, ready, playing, bank_status == ESP_OK, beat, pending.pending()));
             displayed_menu = menu;
             displayed_beat = beat;
             displayed_ready = ready;

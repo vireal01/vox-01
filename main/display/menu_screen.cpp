@@ -2,6 +2,23 @@
 
 #include <cstdio>
 
+namespace oled {
+Frame pots_frame(const std::array<int, 3>& percentages)
+{
+    Frame frame{};
+    draw_text(frame, 5, 2, "CONTROLS");
+    constexpr std::array<std::string_view, 3> labels{"SPEED", "CHAOS", "TONE"};
+    for (std::size_t i = 0; i < labels.size(); ++i) {
+        const auto y = 18 + i * 15;
+        draw_text(frame, 8, y, labels[i]);
+        char value[8];
+        std::snprintf(value, sizeof(value), "%d%%", percentages[i]);
+        draw_text(frame, 88, y, value);
+    }
+    return frame;
+}
+}  // namespace oled
+
 namespace {
 
 void right(oled::Frame& frame, std::size_t y, std::string_view text)

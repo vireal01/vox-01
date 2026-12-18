@@ -43,8 +43,14 @@ inline constexpr auto kPotAdcUnit = ADC_UNIT_1;
 inline constexpr std::array kPots{
     PotInput{"Speed", GPIO_NUM_1, ADC_CHANNEL_0, ADC_ATTEN_DB_6, {0, 990, 25, 25, true}},
     PotInput{"Chaos", GPIO_NUM_2, ADC_CHANNEL_1, ADC_ATTEN_DB_2_5, {0, 1045, 25, 25, true}},
+    PotInput{"Tone", GPIO_NUM_3, ADC_CHANNEL_2, ADC_ATTEN_DB_2_5, {0, 1005, 25, 25, true}},
 };
-static_assert(kPots[0].travel.valid() && kPots[1].travel.valid());
+static_assert([] {
+    for (const auto& input : kPots) {
+        if (!input.travel.valid()) return false;
+    }
+    return true;
+}());
 
 inline constexpr gpio_num_t kConsoleTx = GPIO_NUM_43;
 inline constexpr gpio_num_t kConsoleRx = GPIO_NUM_44;
