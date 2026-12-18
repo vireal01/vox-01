@@ -5,6 +5,7 @@
 #include <string_view>
 #include <vector>
 #include "viseme.hpp"
+#include "rhythm_scheduler.hpp"
 
 namespace voice_experiment {
 
@@ -42,6 +43,12 @@ RenderResult render_tools(Vocoder vocoder, std::string_view text,
                           PhonemeParams params, std::span<std::int16_t> output,
                           RenderYield yield = nullptr, void* yield_context = nullptr,
                           VisemeTimeline* visemes = nullptr);
+
+// Execute a 16 kHz rhythm plan with one vocoder instance and measured viseme offsets.
+RenderResult render_tools(Vocoder vocoder, const AnalyzedPhrase& phrase,
+                          const SpeechPlan& plan, PhonemeParams params,
+                          std::span<std::int16_t> output, RenderYield yield = nullptr,
+                          void* yield_context = nullptr, VisemeTimeline* visemes = nullptr);
 
 // Synchronous producer API. Call from a synthesis task, never an audio DMA
 // callback. The sink may block for backpressure and returns false to cancel.

@@ -47,19 +47,32 @@ void centered(oled::Frame& frame, std::size_t y, std::string_view text)
 }  // namespace
 
 oled::Frame oled::menu_frame(const menu::Menu& state, std::size_t ready, bool playing,
-                            bool bank_ok, unsigned beat, bool pending)
+                            bool bank_ok, unsigned beat, bool pending, voice_experiment::PlanStatus rhythm_status)
 {
     Frame frame{};
     invert_rect(frame, 4, 12, 120, 1);
 
+    constexpr std::array<std::string_view, 3> sync_names{"FREE", "BEAT", "RHYTHM"};
+    constexpr std::array<std::string_view, 4> pattern_names{"WHOLE", "WORDS", "SYLLABLES", "SPARSE"};
+    const auto sync_name = sync_names[static_cast<std::size_t>(state.sync())];
+    const auto pattern_name = pattern_names[state.rhythm_pattern_index()];
+    char length[12];
+    std::snprintf(length, sizeof(length), "%d BEATS", state.rhythm_beats());
+    char grid[8];
+    std::snprintf(grid, sizeof(grid), "1/%d", state.rhythm_grid());
     if (state.screen() == menu::Screen::clock) {
         draw_text(frame, 5, 2, "CLOCK");
         if (beat % 2) invert_rect(frame, 118, 2, 5, 5);
-        constexpr std::array<std::string_view, 5> labels{"SOURCE", "BPM", "SYNC", "LENGTH*", "METRONOME"};
+        constexpr std::array<std::string_view, 7> labels{
+            "SOURCE", "BPM", "SYNC", "LENGTH", "GRID", "PATTERN", "METRONOME",
+        };
         char bpm[8]; std::snprintf(bpm, sizeof(bpm), "%d", state.bpm());
-        const std::array<std::string_view, 5> values{state.external() ? "EXT*" : "INT", bpm, state.sync_beat() ? "BEAT" : "FREE", "4 BEATS", state.metronome_enabled() ? "ON" : "OFF"};
+        const std::array<std::string_view, 7> values{
+            state.external() ? "EXT*" : "INT", bpm, sync_name, length, grid, pattern_name,
+            state.metronome_enabled() ? "ON" : "OFF",
+        };
         const auto cursor = static_cast<std::size_t>(state.clock_row());
-        const std::size_t first = cursor >= 4 ? 1 : 0;
+        const std::size_t first = cursor >= 4 ? cursor - 3 : 0;
         for (std::size_t i = 0; i < 4; ++i) {
             const auto row = first + i, y = 16 + 9 * i;
             draw_text(frame, 6, y, labels[row]); right(frame, y, values[row]);
@@ -68,9 +81,15 @@ oled::Frame oled::menu_frame(const menu::Menu& state, std::size_t ready, bool pl
         invert_rect(frame, 4, 53, 120, 1); centered(frame, 56, "HOLD TO GO BACK");
         return frame;
     }
-    if (state.screen() == menu::Screen::sync) {
-        draw_text(frame, 5, 2, "SYNC");
-        centered(frame, 28, state.sync_beat() ? "BEAT" : "FREE");
+    if (state.screen() == menu::Screen::sync || state.screen() == menu::Screen::length ||
+        state.screen() == menu::Screen::grid || state.screen() == menu::Screen::pattern) {
+        const auto screen = state.screen();
+        draw_text(frame, 5, 2, screen == menu::Screen::sync ? "SYNC" :
+                  screen == menu::Screen::length ? "LENGTH" :
+                  screen == menu::Screen::grid ? "GRID" : "PATTERN");
+        centered(frame, 28, screen == menu::Screen::sync ? sync_name :
+                 screen == menu::Screen::length ? std::string_view(length) :
+                 screen == menu::Screen::grid ? std::string_view(grid) : pattern_name);
         centered(frame, 56, "PRESS TO CONFIRM"); return frame;
     }
     if (state.screen() == menu::Screen::bpm || state.screen() == menu::Screen::source || state.screen() == menu::Screen::volume) {
@@ -131,7 +150,15 @@ oled::Frame oled::menu_frame(const menu::Menu& state, std::size_t ready, bool pl
     constexpr std::array<std::string_view, 3> statuses{
         "GENERATING", "1 PHRASE READY", "2 PHRASES READY",
     };
-    const auto status = bank_ok ? statuses[ready] : std::string_view{"BANK ERROR"};
+    auto status = bank_ok ? statuses[ready] : std::string_view{"BANK ERROR"};
+    if (bank_ok && ready == 0 && state.sync() == menu::Sync::rhythm) {
+        using voice_experiment::PlanStatus;
+        if (rhythm_status == PlanStatus::unsupported_engine) status = "UNSUPPORTED";
+        else if (rhythm_status == PlanStatus::capacity_exceeded || rhythm_status == PlanStatus::no_fit ||
+                 rhythm_status == PlanStatus::unsupported_word)
+            status = "NO FIT";
+        else status = "NOT READY";
+    }
     centered(frame, 55, status);
     return frame;
 }

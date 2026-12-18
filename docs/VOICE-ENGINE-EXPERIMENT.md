@@ -47,7 +47,8 @@ With `TINY` and `TOOLS` set to the two pinned checkouts and a C++20 compiler:
 ```sh
 c++ -O3 -std=c++20 -I main -I "$TINY/src" -I "$TOOLS/src" \
   tests/experiment_tiny_test.cpp main/audio/experiment_tiny.cpp \
-  main/audio/experiment_tools.cpp main/audio/experiment_engine.cpp \
+  main/audio/experiment_tools.cpp main/audio/phoneme_sequence.cpp \
+  main/audio/experiment_engine.cpp \
   -o /tmp/vox-engine-test
 /tmp/vox-engine-test "$TINY/data/ljspeech16k_weights.bin" \
   "$TINY/data/default_cmudict_slim.bin" "$TINY/data/default_dictionary_model.bin"
@@ -165,7 +166,8 @@ zero samples at full scale. Listening and target measurements remain open.
 changes in output duration, maximum 160-sample callback blocks and cancellation
 for PSOLA and Formant. `tests/experiment_tools_test.cpp` also checks the
 PhonemeVocoder diagnostic and rejects a direct pitch override. Compile these
-with `main/audio/experiment_tools.cpp`, the project's `main` include path,
+with `main/audio/experiment_tools.cpp` and `main/audio/phoneme_sequence.cpp`,
+the project's `main` include path,
 and the pinned TinyTTSTools `src` include path, using C++20.
 
 Fifteen host WAVs were generated with the same G2P, Arpabet recordings and

@@ -176,6 +176,21 @@ lists MIT for the checkpoint. The inference implementation adapts the
 [llama2.c reference](https://github.com/karpathy/llama2.c/tree/350e04fe35433e6d2941dce5a1f53308f87058eb)
 under the included [MIT license](../main/text/llama2c-LICENSE).
 
+### Rhythmic speech preparation
+
+RHYTHM extends the existing quantized trigger. The producer analyzes the
+text, then schedules phone and rest spans on a sample grid using a snapshot
+of tempo, length, subdivision, pattern and selection revision. The Formant
+and PSOLA render adapters fill the same PCM buffers used by FREE and BEAT.
+Planned rests are silent samples. A failed plan cannot enter the ready FIFO.
+
+Tempo and rhythm setting changes invalidate stale prepared PCM and cancel
+pending playback. Active playback continues with its original buffer.
+When text does not fit, the producer tries a bounded number of topical
+alternatives. Engine support and timing limits are checked before playback.
+See [device checks in PLAN.md](PLAN.md#rhythm-scheduler--local-verification)
+for acceptance status.
+
 ## Hardware baseline
 
 | Item | Design |

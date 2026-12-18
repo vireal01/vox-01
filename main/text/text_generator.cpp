@@ -98,8 +98,17 @@ tinystories::Phrase text_generator::fallback_phrase(topics::Topic topic, std::si
     return phrase;
 }
 
-tinystories::Phrase text_generator::generate_phrase([[maybe_unused]] topics::Topic topic)
+tinystories::Phrase text_generator::generate_phrase([[maybe_unused]] topics::Topic topic,
+                                                       std::uint8_t max_words)
 {
+    if (max_words < 5) {
+        const auto& lines = kTopicText[topics::index(topic)].fallback;
+        for (std::size_t i = 0; i < lines.size(); ++i) {
+            if (std::count(lines[i].begin(), lines[i].end(), ' ') < max_words)
+                return fallback_phrase(topic, i);
+        }
+        return {};
+    }
 #ifdef VOX_TINYSTORIES
     const auto checkpoint_size = reinterpret_cast<std::uintptr_t>(kWeightsEnd) -
                                  reinterpret_cast<std::uintptr_t>(kWeightsStart);

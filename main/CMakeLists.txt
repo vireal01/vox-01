@@ -33,7 +33,8 @@ if(VOX_TTS_TOOLS_DIR)
         message(FATAL_ERROR "VOX_TTS_TOOLS_DIR must point to a TinyTTSTools checkout")
     endif()
     check_voice_checkout("${VOX_TTS_TOOLS_DIR}" "99a190ddf5cdbb3e4b050b7f6a5e1a8c24f25cd1")
-    set(voice_experiment_sources "audio/experiment_tools.cpp")
+    set(voice_experiment_sources "audio/experiment_tools.cpp"
+        "audio/phoneme_sequence.cpp" "audio/rhythm_scheduler.cpp" "audio/duration_profile.cpp")
 endif()
 
 # Keep the OLED/phrase path compact; the experimental profile is close to the
@@ -59,7 +60,8 @@ endif()
 if(VOX_TTS_TOOLS_DIR)
     # PSOLA/Formant are CPU-heavy host libraries. Keep their translation unit
     # optimized even when the rest of the firmware uses a debug config.
-    set_source_files_properties("audio/experiment_tools.cpp" PROPERTIES COMPILE_OPTIONS "-Os;-fexceptions;-Wno-error=comment")
+    set_source_files_properties("audio/experiment_tools.cpp" "audio/phoneme_sequence.cpp"
+                                PROPERTIES COMPILE_OPTIONS "-Os;-fexceptions;-Wno-error=comment")
 endif()
 
 set(cmu_assets "")
