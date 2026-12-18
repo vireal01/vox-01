@@ -750,6 +750,22 @@ the panel; compare CMU
 and Pico through repeated playback and WAV export. Investigate missing pairs,
 measure peak memory and assess voice quality over varied generated text.
 
+### Third potentiometer — implementation, verification pending
+
+Tone is read on GPIO3 / ADC1_CH2 alongside Speed and Chaos, with the same
+filter and diagnostic logging. Its measured left stop initially displayed 3–4%; the upper travel limit was
+changed from 1045 to 1005 mV to bring that endpoint to 0%. its actual wiring and board schematic remain unverified. GPIO3
+is also a strapping pin. See [wiring and calibration](MVP1-WIRING.md).
+
+**Host** — `c++ -isystem "$SDK_CPP_HEADERS" -std=c++20 -Wall -Wextra -Werror -I main tests/potentiometer_test.cpp -o "$POT_TEST" && "$POT_TEST"` passed with the macOS SDK C++ headers. `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v` passed all eight tests. These do not test ADC hardware.
+
+**Target** — `IDF_COMPONENT_MANAGER=0 idf.py -B build/llm build` passed with ESP-IDF 5.5.1 and the existing TinyStories and Pico configuration. The 3,015,248-byte image leaves 130,480 bytes in its app partition.
+
+**Device** — Not flashed or tested. Tone does not yet control a sound parameter; the current potentiometer path provides diagnostics.
+
+**Next action** — Verify the wiring and startup constraints, measure Tone's
+endpoints and direction, then exercise all three channels on the device.
+
 ## Future milestones
 
 These are proposed scopes. Each needs explicit approval to become active.

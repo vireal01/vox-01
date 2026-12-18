@@ -1,6 +1,7 @@
 #include "pot_diagnostics.hpp"
 
 #include <algorithm>
+#include <atomic>
 
 #include "board/board.hpp"
 #include "esp_adc/adc_cali.h"
@@ -19,6 +20,9 @@ constexpr auto kReportTicks = pdMS_TO_TICKS(150);
 constexpr auto kHeartbeatTicks = pdMS_TO_TICKS(2000);
 constexpr int kSaturatedRaw = 4095;  // 12-bit full scale.
 static_assert(kSampleTicks > 0);
+
+std::array<std::atomic<int>, 3> g_percentages{};
+std::atomic<unsigned> g_movement_count{0};
 
 struct Reading {
     int raw;
@@ -93,8 +97,9 @@ void monitor()
         ESP_LOGE(kTag, "Potentiometer diagnostics unavailable");
         return;
     }
-    ESP_LOGI(kTag, "Speed and Chaos ADC ready (factory curve fitting)");
-    std::array filters{pot::Filter(board::kPots[0].travel), pot::Filter(board::kPots[1].travel)};
+    ESP_LOGI(kTag, "Speed, Chaos and Tone ADC ready (factory curve fitting)");
+    std::array filters{pot::Filter(board::kPots[0].travel), pot::Filter(board::kPots[1].travel),
+                       pot::Filter(board::kPots[2].travel)};
     std::array<Reading, board::kPots.size()> readings{};
     std::array<int, board::kPots.size()> current{};
     auto last = current;
@@ -126,13 +131,18 @@ void monitor()
             }
         }
         const auto now = xTaskGetTickCount();
-        const bool changed = initialized && now - last_report >= kReportTicks &&
-                             (pot::moved(current[0], last[0]) || pot::moved(current[1], last[1]));
+        bool any_moved = false;
+        for (std::size_t i = 0; i < current.size(); ++i) {
+            any_moved |= pot::moved(current[i], last[i]);
+        }
+        const bool changed = initialized && now - last_report >= kReportTicks && any_moved;
         if (changed) {
             last_report = now;
         }
         if (!initialized || changed) {
             last = current;
+            for (std::size_t i = 0; i < current.size(); ++i) g_percentages[i].store(current[i]);
+            if (initialized && any_moved) g_movement_count.fetch_add(1);
         }
         if (!initialized || changed || now - last_heartbeat >= kHeartbeatTicks) {
             for (std::size_t i = 0; i < readings.size(); ++i) {
@@ -157,6 +167,15 @@ void run(void*)
 }
 
 }  // namespace
+
+pot::Percentages pot::percentages()
+{
+    Percentages values{};
+    for (std::size_t i = 0; i < values.size(); ++i) values[i] = g_percentages[i].load();
+    return values;
+}
+
+unsigned pot::movement_count() { return g_movement_count.load(); }
 
 void pot::start_diagnostics()
 {

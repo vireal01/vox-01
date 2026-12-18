@@ -51,7 +51,7 @@ flowchart TD
 **Working prototype:** ESP32-S3 (N16R8), SH1106 OLED, PCM5102A line playback,
 offline PicoTTS, a two-entry prepared-phrase FIFO and an optional TinyStories
 text-generation experiment. The soldered MVP1 panel adds Trigger, Repeat,
-Voice, an EC11 encoder, and Speed and Chaos potentiometers. The OLED shows
+Voice, an EC11 encoder, and Speed, Chaos and Tone potentiometers. The OLED shows
 topic selection and phrase readiness. The controls and ADC readings also
 appear in the USB log. Conditioned Eurorack I/O, vocoder processing and
 rack power are planned.
