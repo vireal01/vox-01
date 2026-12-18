@@ -1,6 +1,10 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
+#include <optional>
+
+#include "audio/rhythm_scheduler.hpp"
 
 #include "audio/voice_presets.hpp"
 #include "panel_controls.hpp"
@@ -9,9 +13,14 @@
 namespace menu {
 
 enum class Row { voice, topic, direction, clock };
-enum class Screen { main, voice, preset, model, topic, clock, bpm, source, sync, metronome, volume };
+enum class Screen { main, voice, preset, model, topic, clock, bpm, source, sync, length, grid, pattern, metronome, volume };
 enum class VoiceRow { engine, preset, model = engine };
-enum class ClockRow { source, bpm, sync, length, metronome };
+enum class ClockRow { source, bpm, sync, length, grid, pattern, metronome };
+enum class Sync { free, beat, rhythm };
+inline constexpr std::array kRhythmPatterns{
+    voice_experiment::RhythmPattern::whole, voice_experiment::RhythmPattern::words,
+    voice_experiment::RhythmPattern::syllables, voice_experiment::RhythmPattern::sparse,
+};
 enum class MetronomeRow { enabled, volume };
 
 class Menu {
@@ -30,7 +39,9 @@ public:
         case panel::Event::encoder_held:
             switch (screen_) {
             case Screen::preset: case Screen::model: screen_ = Screen::voice; break;
-            case Screen::bpm: case Screen::source: case Screen::sync: case Screen::metronome: screen_ = Screen::clock; break;
+            case Screen::bpm: case Screen::source: case Screen::sync:
+            case Screen::length: case Screen::grid: case Screen::pattern:
+            case Screen::metronome: screen_ = Screen::clock; break;
             case Screen::volume: screen_ = Screen::metronome; break;
             default: screen_ = Screen::main; break;
             }
@@ -77,7 +88,19 @@ public:
     MetronomeRow metronome_row() const { return metronome_row_; }
     int bpm() const { return bpm_; }
     bool external() const { return external_; }
-    bool sync_beat() const { return sync_beat_; }
+    Sync sync() const { return sync_; }
+    bool sync_beat() const { return sync_ != Sync::free; }
+    int rhythm_beats() const { return 1 << length_index_; }
+    int rhythm_grid() const { return 4 << grid_index_; }
+    int rhythm_pattern_index() const { return pattern_index_; }
+    std::optional<voice_experiment::RhythmConfig> rhythm_config() const
+    {
+        if (sync_ != Sync::rhythm) return std::nullopt;
+        return voice_experiment::RhythmConfig{
+            static_cast<std::uint16_t>(bpm_), static_cast<std::uint8_t>(rhythm_beats()),
+            static_cast<std::uint8_t>(4 >> grid_index_), kRhythmPatterns[pattern_index_], 0,
+        };
+    }
     bool metronome_enabled() const { return metronome_enabled_; }
     int volume() const { return volume_; }
     bool operator==(const Menu&) const = default;
@@ -107,11 +130,16 @@ private:
             break;
         }
         case Screen::clock:
-            clock_row_ = static_cast<ClockRow>(std::clamp(static_cast<int>(clock_row_) + step, 0, 4));
+            clock_row_ = static_cast<ClockRow>(std::clamp(static_cast<int>(clock_row_) + step, 0, static_cast<int>(ClockRow::metronome)));
             break;
         case Screen::bpm: bpm_ = std::clamp(bpm_ + step, 40, 240); break;
         case Screen::source: external_ = !external_; break;
-        case Screen::sync: sync_beat_ = !sync_beat_; break;
+        case Screen::sync:
+            sync_ = static_cast<Sync>((static_cast<int>(sync_) + step + 3) % 3);
+            break;
+        case Screen::length: length_index_ = std::clamp(length_index_ + step, 0, 3); break;
+        case Screen::grid: grid_index_ = std::clamp(grid_index_ + step, 0, 2); break;
+        case Screen::pattern: pattern_index_ = std::clamp(pattern_index_ + step, 0, 3); break;
         case Screen::metronome:
             metronome_row_ = static_cast<MetronomeRow>(std::clamp(static_cast<int>(metronome_row_) + step, 0, 1));
             break;
@@ -145,9 +173,15 @@ private:
             if (clock_row_ == ClockRow::source) screen_ = Screen::source;
             else if (clock_row_ == ClockRow::bpm) screen_ = Screen::bpm;
             else if (clock_row_ == ClockRow::sync) screen_ = Screen::sync;
+            else if (clock_row_ == ClockRow::length) screen_ = Screen::length;
+            else if (clock_row_ == ClockRow::grid) screen_ = Screen::grid;
+            else if (clock_row_ == ClockRow::pattern) screen_ = Screen::pattern;
             else if (clock_row_ == ClockRow::metronome) screen_ = Screen::metronome;
             return false;
-        case Screen::bpm: case Screen::source: case Screen::sync: screen_ = Screen::clock; return false;
+        case Screen::bpm: case Screen::source: case Screen::sync:
+        case Screen::length: case Screen::grid: case Screen::pattern:
+            screen_ = Screen::clock;
+            return false;
         case Screen::metronome:
             if (metronome_row_ == MetronomeRow::enabled) metronome_enabled_ = !metronome_enabled_;
             else screen_ = Screen::volume;
@@ -187,12 +221,15 @@ private:
     int bpm_ = 120;
     int volume_ = 50;
     bool external_ = false;
-    bool sync_beat_ = false;
+    Sync sync_ = Sync::free;
+    int length_index_ = 2;
+    int grid_index_ = 1;
+    int pattern_index_ = 2;
     bool metronome_enabled_ = false;
     Row row_ = Row::topic;
     Screen screen_ = Screen::main;
-    topics::Topic active_topic_ = topics::Topic::water;
-    topics::Topic candidate_topic_ = topics::Topic::water;
+    topics::Topic active_topic_ = topics::Topic::cyberpunk;
+    topics::Topic candidate_topic_ = topics::Topic::cyberpunk;
     VoiceRow voice_row_ = VoiceRow::preset;
     voice::Engine active_engine_ = voice::Engine::pico;
     voice::Engine candidate_engine_ = voice::Engine::pico;

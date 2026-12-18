@@ -7,14 +7,12 @@
 namespace topics {
 
 enum class Topic : std::size_t {
-    water, air, cold, heat, light, darkness, stone, fire,
-    time, memory, silence, noise, space, dream, shadow, void_,
+    cyberpunk, ai, glitch, space,
 };
 
 inline constexpr std::size_t kPerPage = 8;
-inline constexpr std::array<std::string_view, 16> kNames{
-    "Water", "Air", "Cold", "Heat", "Light", "Darkness", "Stone", "Fire",
-    "Time", "Memory", "Silence", "Noise", "Space", "Dream", "Shadow", "Void",
+inline constexpr std::array<std::string_view, 4> kNames{
+    "Cyberpunk", "AI", "Glitch", "Space",
 };
 
 constexpr std::size_t index(Topic topic)

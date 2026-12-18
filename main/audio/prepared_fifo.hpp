@@ -4,10 +4,12 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <utility>
 
 #include "pcm_audio.hpp"
-#include "text/tinystories.hpp"
+#include "rhythm_scheduler.hpp"
+#include "text/phrase.hpp"
 #include "text/topic.hpp"
 #include "voice_presets.hpp"
 #include "viseme.hpp"
@@ -15,18 +17,19 @@
 namespace phrase_bank {
 
 struct Selection {
-    topics::Topic topic = topics::Topic::water;
+    topics::Topic topic = topics::Topic::cyberpunk;
     voice::PresetId preset = voice::kDefaultPreset;
     std::uint32_t revision = 0;
     std::uint32_t topic_revision = 0;
     voice::Engine engine = voice::Engine::pico;
     voice::ToolsPreset tools_preset = voice::ToolsPreset::psola;
     std::uint32_t controls_revision = 0;
+    std::optional<voice_experiment::RhythmConfig> rhythm;
     bool operator==(const Selection&) const = default;
 };
 
 struct PreparedPhrase {
-    tinystories::Phrase text{};
+    text_generator::Phrase text{};
     PcmAudio audio{};
     std::uint32_t id = 0;
     Selection selection{};
@@ -36,8 +39,8 @@ struct PreparedPhrase {
 };
 
 struct PendingText {
-    tinystories::Phrase text{};
-    tinystories::Phrase fallback{};  // Optional backup for a fresh render.
+    text_generator::Phrase text{};
+    text_generator::Phrase fallback{};  // Optional backup for a fresh render.
 };
 
 // The caller serializes access and owns each PCM entry until publication succeeds.
@@ -54,15 +57,17 @@ public:
     bool select(topics::Topic topic, voice::PresetId preset, Invalidate invalidate,
                 voice::Engine engine = voice::Engine::pico,
                 voice::ToolsPreset tools_preset = voice::ToolsPreset::psola,
-                std::uint32_t controls_revision = 0)
+                std::uint32_t controls_revision = 0,
+                std::optional<voice_experiment::RhythmConfig> rhythm = {})
     {
         if (selection_.topic == topic && selection_.preset == preset && selection_.engine == engine &&
-            selection_.tools_preset == tools_preset && selection_.controls_revision == controls_revision) {
+            selection_.tools_preset == tools_preset && selection_.controls_revision == controls_revision &&
+            selection_.rhythm == rhythm) {
             return false;
         }
         const bool topic_changed = selection_.topic != topic;
         selection_ = {topic, preset, selection_.revision + 1,
-                      selection_.topic_revision + topic_changed, engine, tools_preset, controls_revision};
+                      selection_.topic_revision + topic_changed, engine, tools_preset, controls_revision, rhythm};
         if (topic_changed) {
             pending_ = {};
             pending_count_ = 0;
@@ -87,14 +92,14 @@ public:
         return true;
     }
 
-    bool offer_text(Selection request, const tinystories::Phrase& text,
-                    const tinystories::Phrase& fallback = {})
+    bool offer_text(Selection request, const text_generator::Phrase& text,
+                    const text_generator::Phrase& fallback = {})
     {
         if (request.topic_revision != selection_.topic_revision ||
             size_ + pending_count_ == kCapacity || !text.front()) {
             return false;
         }
-        pending_[pending_count_++] = {text, request == selection_ ? fallback : tinystories::Phrase{}};
+        pending_[pending_count_++] = {text, request == selection_ ? fallback : text_generator::Phrase{}};
         return true;
     }
 

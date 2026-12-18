@@ -69,16 +69,16 @@ have separate module APIs within the existing ESP-IDF component.
 
 **Listening check** — The full phrase in the original WAV still needs
 listening confirmation. See the latest device evidence in the
-[standalone text experiment](#standalone-text-llm-experiment--active).
+[standalone text experiment](#standalone-text-llm-experiment--archived).
 
-## Standalone text LLM experiment — active
+## Standalone text LLM experiment — archived
 
 **Approved scope** — Run a small text model offline on the ESP32-S3 and
 measure memory and speed. Use the existing OLED, PicoTTS and serial WAV
 path to try the generated phrase. This is the text-generation slice of
 M5. Controls for topic and direction, DSP and playback are deferred.
-See [implementation details](ARCHITECTURE.md#optional-on-device-text-generation)
-and [build and test commands](../README.md#try-offline-text-generation).
+See the historical [implementation details](https://github.com/vireal01/vox-01/blob/f318002/docs/ARCHITECTURE.md#optional-on-device-text-generation)
+and [build and test commands](https://github.com/vireal01/vox-01/blob/f318002/README.md#try-offline-text-generation).
 
 **Acceptance** — Boot and short BOOT presses generate bounded, distinct
 English text on the board. A long BOOT press renders the previewed text
@@ -90,7 +90,7 @@ experiment.
 **Host** — `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v`
 passed eight tests. The BOOT and WAV header C++20 tests passed with the
 SDK include path recorded above. The TinyStories host test from the
-[README](../README.md#try-offline-text-generation) passed with the same
+[README](https://github.com/vireal01/vox-01/blob/f318002/README.md#try-offline-text-generation) passed with the same
 include path and found 31 distinct phrases across 32 seeds. A local
 comparison of 5,120 prompt and continuation logits against the pinned llama2.c
 reference gave a maximum absolute error of 0.0000153.
@@ -184,6 +184,32 @@ WAV remains available after the OLED advances.
 the saved WAV. Evaluate story continuity over several sessions. The
 recorded pass demonstrates history reuse and eviction, with some
 awkward grammar remaining in model output.
+
+## Procedural text generation — local verification
+
+The owner approved procedural text for MVP1 production. The standalone
+TinyStories experiment is archived with its original evidence. The
+[architecture](ARCHITECTURE.md#procedural-text-generation) describes the
+text contract, and the [README](../README.md#edit-procedural-text-packs)
+describes content authoring.
+
+**Host** — Python unittest discovery passed all 12 available tests
+(the character artwork test class requires external artwork assets).
+C++20 host tests passed for the procedural generator (1,000 phrases per
+pack), topic selection, preset/FIFO behavior, CMU visibility and the
+standalone TinyStories model. Compiling the same JSON twice produced
+identical tables.
+
+**Target** — ESP-IDF v5.5.1 built the Pico/Formant/PSOLA profile with
+`IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B build/local build`
+using a clean profile with the pinned PicoTTS and TinyTTSTools checkouts.
+The image map contains no TinyStories inference or embedded checkpoint
+and tokenizer names.
+
+**Next action** — Verify the OLED labels, topic changes, Trigger/Repeat and
+engine playback on ESP32-S3. Measure generator p95 latency and peak heap/PSRAM
+and listen to the packs on Pico, Formant and PSOLA. The owner will run device
+checks.
 
 ## PCM5102A local speech playback — verified
 
@@ -380,7 +406,7 @@ Trigger and Repeat use the new selection. The OLED shows the ready count.
 **Host** — The four existing control, ADC and WAV header tests passed
 using the C++20 commands above. All eight WAV receiver tests passed with
 `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v`.
-The [TinyStories host test](../README.md#try-offline-text-generation)
+The [TinyStories host test](https://github.com/vireal01/vox-01/blob/f318002/README.md#try-offline-text-generation)
 passed with the pinned assets, including a prompt for each topic.
 The menu, hold, and FIFO revision checks passed with sanitizers using
 the same macOS SDK include path.
@@ -416,7 +442,7 @@ the opt-in firmware. See the [samples and methods](../sample/README.md).
 `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p 'test_*.py'`.
 The WAV header, BOOT, potentiometer and panel tests passed with the
 C++20 compile and run commands above. The TinyStories test passed with
-the [pinned assets and host command](../README.md#try-offline-text-generation)
+the [pinned assets and host command](https://github.com/vireal01/vox-01/blob/f318002/README.md#try-offline-text-generation)
 using the macOS SDK C++ headers. The Topic Selection host test passed
 from the isolated `feature/mvp1-topic-selection` snapshot.
 
@@ -569,8 +595,8 @@ phrase remains in the FIFO until playback starts.
 ## Clock and rhythmic speech — planned MVP1 work
 
 **Basis** — Clock & Rhythmic Speech Implementation Plan supplied by the
-owner. Planning this work does not close the active standalone text experiment
-or claim device acceptance for clock features.
+owner, with Rhythm Scheduler added to MVP1 by explicit scope approval.
+Device acceptance for clock and rhythmic playback remains pending.
 
 **Current baseline** — Topic selection, eight voice presets, PicoTTS,
 PCM5102A playback and the two-entry prepared phrase FIFO are implemented;
@@ -609,12 +635,9 @@ Eurorack interfaces are outside the current hardware scope. The clock, metronome
    memory and limitations, and listen. Do not emulate unsupported features with
    external DSP. Accept a documented set of samples showing supported and
    musically useful capabilities.
-5. **Rhythmic speech engine (P1, post-MVP1) — separate design approval.**
-   Use phase 4 findings to design word/syllable sequencing, tempo-dependent
-   rate and pauses, accents, repetition, subdivisions, swing, patterns and
-   optionally pitch-preserving stretch. Investigate segmentation and PCM
-   scheduling; do not assume precise PicoTTS event timing. Acceptance is
-   internal speech events aligned to a musical grid.
+5. **Rhythmic speech engine (MVP1) — local verification.** The owner
+   approved the Formant/PSOLA scheduler for MVP1. See
+   [verification and next action](#rhythm-scheduler--local-verification).
 6. **External clock (P1, hardware revision dependent) — separate design
    approval.** Design and verify protected Clock In, edge timing, BPM filtering,
    PPQN, Internal/External/Auto selection, lock and loss handling, fallback
@@ -633,6 +656,46 @@ require actual hardware measurements.
 measurements and playback regression. Phase 4
 can proceed independently. Continue the existing OLED/listening, analog
 latency/retrigger and ADC checks when the relevant hardware is available.
+
+## Rhythm Scheduler — local verification
+
+RHYTHM schedules Formant and PSOLA phonemes and rests before playback.
+The producer uses the existing FIFO and cancels pending triggers when
+the rhythm settings invalidate the prepared audio. See the [architecture](ARCHITECTURE.md#rhythmic-speech-preparation)
+and [operating procedure](../README.md#clock-and-metronome).
+
+**Host** — The clock, quantized trigger, rhythm scheduler, experiment tools
+and experiment stream C++20 tests passed. The rhythm test checks all four
+patterns on both engines, including 32,000 samples at 120 BPM over four
+beats, as well as a 12-beat SPARSE plan at 96,000 samples, capacity
+limits, NoFit, actual viseme offsets and rest silence.
+
+**Target** — ESP-IDF v5.5.1 built the Pico/Formant/PSOLA profile with
+`IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B build/local build`
+using the pinned PicoTTS and TinyTTSTools checkouts. The duration
+profiles are provisional.
+
+**Combined validation** — For each of the four procedural packs, ten
+generated phrases passed G2P, scheduling and rendering on both Formant and
+PSOLA at 120 BPM with the default four-beat SYLLABLES pattern. All 80 host
+renders contained exactly 32,000 samples. Clean ESP32-S3 build commands:
+
+```sh
+IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B build/production \
+  -D "SDKCONFIG=$PWD/build/production/sdkconfig" \
+  -D COMPONENTS=main -D "EXTRA_COMPONENT_DIRS=$PICO_CHECKOUT" build
+IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B build/three-voices \
+  -D "SDKCONFIG=$PWD/build/three-voices/sdkconfig" \
+  -D COMPONENTS=main -D "EXTRA_COMPONENT_DIRS=$PICO_CHECKOUT" \
+  -D "VOX_TTS_TOOLS_DIR=$TOOLS" build
+```
+
+Both commands exited zero. App images are 1,957,056 and 2,098,352 bytes,
+respectively. Both link maps are free of TinyStories and its embedded assets.
+
+**Next action** — The owner will listen to Formant and PSOLA and measure
+actual onset against the clock at 80/120/160 BPM, render time, heap and
+underruns. Verify trigger cancellation, Repeat, and FREE/BEAT on the panel.
 
 ## Voice engine experiment — baseline investigation
 

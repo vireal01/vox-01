@@ -16,6 +16,8 @@
 #include "controls/pot_diagnostics.hpp"
 #ifdef VOX_TTS_TOOLS
 #include "experiment_tools.hpp"
+#include "duration_profile.hpp"
+#include "phoneme_sequence.hpp"
 #endif
 #ifdef VOX_CMU
 #include "cmu_diphone.hpp"
@@ -43,6 +45,7 @@ constexpr std::uint32_t kProducerStackBytes = 12 * 1024;
 #else
 constexpr std::uint32_t kProducerStackBytes = 6 * 1024;
 #endif
+constexpr std::uint32_t kRhythmSampleRate = 16'000;
 constexpr std::size_t kPcmBytes = kSlotCount * speech::kMaxSamples * sizeof(std::int16_t);
 
 #ifdef VOX_TTS_TOOLS
@@ -106,6 +109,65 @@ void build_pico_mouth_timeline(phrase_bank::PreparedPhrase& phrase)
 }
 
 std::mutex ready_mutex;
+voice_experiment::PlanStatus rhythm_preparation = voice_experiment::PlanStatus::ok;
+
+bool rhythm_supported(const phrase_bank::Selection& selection)
+{
+#ifdef VOX_TTS_TOOLS
+    return selection.engine == voice::Engine::tinyttstools;
+#else
+    (void)selection;
+    return false;
+#endif
+}
+
+#ifdef VOX_TTS_TOOLS
+esp_err_t render_rhythm(Slot& slot, const phrase_bank::Selection& selection,
+                        voice_experiment::Vocoder vocoder, voice_experiment::PhonemeParams params,
+                        const phrase_bank::PendingText& pending, std::size_t sequence)
+{
+    using namespace voice_experiment;
+    // The producer is the only caller. Keep the bounded plan off its DSP stack.
+    static AnalyzedPhrase analyzed;
+    static SpeechPlan plan;
+    auto config = *selection.rhythm;
+    config.revision = selection.revision;
+    const auto profile = duration_profile(vocoder == Vocoder::formant
+        ? DurationEngine::formant : DurationEngine::psola);
+    auto status = PlanStatus::no_fit;
+    constexpr int kAttempts = 4;
+    for (int attempt = 0; attempt < kAttempts; ++attempt) {
+        if (attempt == 0) slot.phrase.text = pending.text;
+        else if (attempt == kAttempts - 1) {
+            slot.phrase.text = pending.fallback.front() ? pending.fallback
+                : text_generator::fallback_phrase(selection.topic, sequence);
+        } else {
+            slot.phrase.text = text_generator::generate_phrase(
+                selection.topic, static_cast<std::uint8_t>(4 - attempt));
+            if (!slot.phrase.text.front()) continue;
+        }
+        status = analyze_phrase(slot.phrase.text.data(), analyzed);
+        if (status == PlanStatus::ok) {
+            status = schedule(analyzed, config, profile, kRhythmSampleRate,
+                              static_cast<std::uint32_t>(slot.storage.size()), plan);
+        }
+        if (status == PlanStatus::ok || status == PlanStatus::capacity_exceeded ||
+            status == PlanStatus::invalid_config) break;
+    }
+    {
+        const std::lock_guard lock(ready_mutex);
+        if (selection != ready.selection()) return ESP_ERR_INVALID_STATE;
+        rhythm_preparation = status;
+    }
+    if (status != PlanStatus::ok) return ESP_ERR_INVALID_SIZE;
+    const auto result = render_tools(vocoder, analyzed, plan, params, slot.storage,
+                                     yield_vocoder, nullptr, &slot.phrase.visemes);
+    if (!result.ok || result.samples != plan.total_samples) return ESP_FAIL;
+    slot.phrase.audio = {slot.storage.first(result.samples), kRhythmSampleRate};
+    return ESP_OK;
+}
+#endif
+
 std::array<Slot, kSlotCount> slots;
 QueueHandle_t reusable = nullptr;
 TaskHandle_t producer = nullptr;
@@ -145,6 +207,11 @@ void produce(void*)
                     break;
                 }
                 selection = ready.selection();
+                if (selection.rhythm && !rhythm_supported(selection)) {
+                    rhythm_preparation = voice_experiment::PlanStatus::unsupported_engine;
+                    recycle(slot);
+                    break;
+                }
                 pending = ready.next_text();
             }
 
@@ -178,6 +245,16 @@ void produce(void*)
             auto& phrase = slot->phrase;
             phrase.text = pending.text;
             esp_err_t err;
+            if (selection.rhythm && !rhythm_supported(selection)) {
+                {
+                    const std::lock_guard lock(ready_mutex);
+                    if (selection == ready.selection())
+                        rhythm_preparation = voice_experiment::PlanStatus::unsupported_engine;
+                }
+                set_render_state(false, selection);
+                recycle(slot);
+                continue;
+            }
 #if defined(VOX_CMU) || defined(VOX_TTS_TOOLS)
             if (selection.engine == voice::Engine::tinyttstools) {
 #ifdef VOX_TTS_TOOLS
@@ -185,11 +262,15 @@ void produce(void*)
                 const auto vocoder = selection.tools_preset == voice::ToolsPreset::formant
                     ? voice_experiment::Vocoder::formant : voice_experiment::Vocoder::psola;
                 const auto params = read_phoneme_controls(&capture, 0, nullptr);
-                const auto result = voice_experiment::render_tools(
-                    vocoder, phrase.text.data(), params, slot->storage, yield_vocoder, nullptr,
-                    &phrase.visemes);
-                err = result.ok ? ESP_OK : ESP_FAIL;
-                if (err == ESP_OK) phrase.audio = {slot->storage.first(result.samples), 16000};
+                if (selection.rhythm) {
+                    err = render_rhythm(*slot, selection, vocoder, params, pending, sequence);
+                } else {
+                    const auto result = voice_experiment::render_tools(
+                        vocoder, phrase.text.data(), params, slot->storage, yield_vocoder, nullptr,
+                        &phrase.visemes);
+                    err = result.ok ? ESP_OK : ESP_FAIL;
+                    if (err == ESP_OK) phrase.audio = {slot->storage.first(result.samples), 16000};
+                }
 #else
                 err = ESP_FAIL;
 #endif
@@ -310,7 +391,8 @@ esp_err_t phrase_bank::start()
 }
 
 bool phrase_bank::select(topics::Topic topic, voice::PresetId preset, voice::Engine engine,
-                         voice::ToolsPreset tools_preset, std::uint32_t controls_revision)
+                         voice::ToolsPreset tools_preset, std::uint32_t controls_revision,
+                         std::optional<voice_experiment::RhythmConfig> rhythm)
 {
     if (!producer) {
         return false;
@@ -322,9 +404,11 @@ bool phrase_bank::select(topics::Topic topic, voice::PresetId preset, voice::Eng
                 slot->phrase.audio = {};
                 recycle(slot);
                 return text;
-            }, engine, tools_preset, controls_revision)) {
+            }, engine, tools_preset, controls_revision, rhythm)) {
             return false;
         }
+        rhythm_preparation = rhythm && !rhythm_supported(ready.selection())
+            ? voice_experiment::PlanStatus::unsupported_engine : voice_experiment::PlanStatus::ok;
     }
     xTaskNotifyGive(producer);
     return true;
@@ -340,6 +424,12 @@ std::size_t phrase_bank::ready_count()
 {
     const std::lock_guard lock(ready_mutex);
     return ready.size();
+}
+
+voice_experiment::PlanStatus phrase_bank::rhythm_status()
+{
+    const std::lock_guard lock(ready_mutex);
+    return rhythm_preparation;
 }
 
 phrase_bank::RenderState phrase_bank::render_state()

@@ -7,9 +7,6 @@
 #include <string>
 #include <vector>
 
-#include "TinyTTSTools/Basic/Tokenizer.h"
-#include "TinyTTSTools/Basic/StringUtils.h"
-#include "TinyTTSTools/G2P/G2PDictionaryAndRulesModel.h"
 #include "TinyTTSTools/Vocoder/FormantVocoder.h"
 #include "TinyTTSTools/SoundDictionary/ArpabetWAVDictionary.h"
 #include "TinyTTSTools/Vocoder/PSOLAVocoder.h"
@@ -69,38 +66,30 @@ bool valid(PhonemeParams p) {
            std::isfinite(p.f0_end_ratio) && p.f0_end_ratio > 0;
 }
 
-std::vector<std::string> convert(std::string_view text) {
-    G2PDictionaryAndRulesModel g2p;
-    std::vector<std::string> phonemes;
-    for (const auto& word : Tokenizer::tokenize(std::string(text))) {
-        if (word == ".") { phonemes.emplace_back("SIL"); continue; }
-        const auto parts = StringUtils::split(g2p.wordToPhonemes(word), ' ');
-        phonemes.insert(phonemes.end(), parts.begin(), parts.end());
-        phonemes.emplace_back("SP");
-    }
-    return phonemes;
+PhonemeSynthesisParams native_params(PhonemeParams params) {
+    PhonemeSynthesisParams native;
+    native.pitchHz = params.pitch_hz;
+    native.speed = params.speed;
+    native.durationMs = params.duration_ms;
+    native.volume = params.volume;
+    native.voicing = params.voicing;
+    native.f0StartRatio = params.f0_start_ratio;
+    native.f0MidRatio = params.f0_mid_ratio;
+    native.f0EndRatio = params.f0_end_ratio;
+    return native;
 }
 
 RenderResult render(VocoderBase& synth, PcmSink& sink, std::string_view text,
                     PhonemeParams phrase, std::span<const PhonemeParams> overrides,
                     VisemeTimeline* timeline) {
-    const auto phonemes = convert(text);
+    const auto phonemes = natural_phonemes(text);
     if (phonemes.empty() || (!overrides.empty() && overrides.size() != phonemes.size())) return {};
     std::vector<PhonemeSynthesisParams> params;
     params.reserve(phonemes.size());
     for (std::size_t i = 0; i < phonemes.size(); ++i) {
         const auto p = overrides.empty() ? phrase : overrides[i];
         if (!valid(p)) return {};
-        PhonemeSynthesisParams native;
-        native.pitchHz = p.pitch_hz;
-        native.speed = p.speed;
-        native.durationMs = p.duration_ms;
-        native.volume = p.volume;
-        native.voicing = p.voicing;
-        native.f0StartRatio = p.f0_start_ratio;
-        native.f0MidRatio = p.f0_mid_ratio;
-        native.f0EndRatio = p.f0_end_ratio;
-        params.push_back(native);
+        params.push_back(native_params(p));
     }
     bool success = true;
     if (timeline) timeline->clear();
@@ -116,6 +105,90 @@ RenderResult render(VocoderBase& synth, PcmSink& sink, std::string_view text,
     }
     if (timeline) timeline->append(static_cast<std::uint32_t>(sink.samples()), Viseme::closed);
     return {success && !sink.overflow() && sink.samples() > 0, sink.samples()};
+}
+
+void fade_edge(std::span<std::int16_t> pcm, bool fade_in) {
+    const auto frames = std::min<std::size_t>(16, pcm.size());
+    for (std::size_t i = 0; i < frames; ++i) {
+        auto& sample = pcm[fade_in ? i : pcm.size() - i - 1];
+        sample = static_cast<std::int32_t>(sample) * static_cast<int>(i) /
+                 static_cast<int>(frames);
+    }
+}
+
+RenderResult render_plan(VocoderBase& synth, unsigned copies, const AnalyzedPhrase& phrase,
+                         const SpeechPlan& plan, PhonemeParams params,
+                         std::span<std::int16_t> output, RenderYield yield,
+                         void* yield_context, VisemeTimeline* timeline) {
+    auto native = native_params(params);
+    native.speed = 1;
+    std::array<std::uint32_t, kMaxRhythmPhones> actual_starts{};
+    std::uint32_t cursor = 0;
+    std::size_t next_phone = 0;
+    bool previous_rest = false;
+    for (std::size_t e = 0; e < plan.events.size(); ++e) {
+        const auto event = plan.events[e];
+        if (event.start_sample != cursor || event.end_sample <= cursor ||
+            event.end_sample > plan.total_samples || event.begin_phone != next_phone ||
+            event.end_phone < event.begin_phone || event.end_phone > plan.phones.size()) return {};
+        const auto target = event.end_sample - cursor;
+        const bool rest = event.begin_phone == event.end_phone;
+        if (rest) {
+            std::ranges::fill(output.subspan(cursor, target), 0);
+            if (timeline && !timeline->append(cursor, Viseme::closed)) return {};
+            if (yield) yield(yield_context);
+        } else {
+            // Permit only a local correction of at most 3%. Keep all
+            // synthesized audio, including any excess before compression.
+            const auto tolerance = target * std::uint64_t{3} / 100;
+            const auto capacity = std::min<std::size_t>(output.size() - cursor, target + tolerance);
+            PcmSink sink(output.subspan(cursor, capacity), copies, yield, yield_context);
+            auto planned_offset = cursor;
+            for (auto i = event.begin_phone; i < event.end_phone; ++i) {
+                const auto phone = plan.phones[i];
+                if (!phone.duration_ms || phone.start_sample != planned_offset ||
+                    phone.end_sample <= planned_offset || phone.end_sample > event.end_sample) return {};
+                planned_offset = phone.end_sample;
+                actual_starts[i] = sink.samples();
+                native.durationMs = phone.duration_ms;
+                if (!synth.sayPhoneme(PhonemeType::ARPAbet, phrase.phones[i].symbol.data(), sink, native) ||
+                    sink.overflow() || sink.samples() == actual_starts[i]) return {};
+            }
+            const auto actual = sink.samples();
+            if (planned_offset != event.end_sample || actual + tolerance < target) return {};
+            auto pcm = output.subspan(cursor, target);
+            if (actual > target) {
+                for (std::uint32_t i = 0; i < target; ++i) {
+                    const auto numerator = std::uint64_t{i} * (actual - 1);
+                    const auto lo = numerator / (target - 1);
+                    const auto fraction = static_cast<std::int64_t>(numerator % (target - 1));
+                    const auto hi = std::min<std::size_t>(lo + 1, actual - 1);
+                    pcm[i] = (std::int64_t{output[cursor + lo]} * (target - 1 - fraction) +
+                              std::int64_t{output[cursor + hi]} * fraction) / (target - 1);
+                }
+            }
+            const auto voiced_size = std::min<std::size_t>(target, actual);
+            if (previous_rest) fade_edge(pcm.first(voiced_size), true);
+            const bool following_rest = e + 1 < plan.events.size() &&
+                plan.events[e + 1].begin_phone == plan.events[e + 1].end_phone;
+            if (following_rest || actual < target) fade_edge(pcm.first(voiced_size), false);
+            if (actual < target) std::ranges::fill(pcm.subspan(actual), 0);
+            if (timeline) {
+                for (auto i = event.begin_phone; i < event.end_phone; ++i) {
+                    auto offset = actual_starts[i];
+                    if (actual > target) offset = std::uint64_t{offset} * target / actual;
+                    if (!timeline->append(cursor + offset, viseme_for(phrase.phones[i].name()))) return {};
+                }
+                if (actual < target && !timeline->append(cursor + actual, Viseme::closed)) return {};
+            }
+        }
+        next_phone = event.end_phone;
+        cursor = event.end_sample;
+        previous_rest = rest;
+    }
+    if (cursor != plan.total_samples || next_phone != plan.phones.size()) return {};
+    if (timeline && !timeline->append(cursor, Viseme::closed)) return {};
+    return {true, cursor};
 }
 
 class StreamSink final : public Print {
@@ -158,21 +231,13 @@ StreamResult stream(VocoderBase& synth, StreamSink& sink, std::string_view text,
     // Bound input before G2P; the upstream vocoders allocate their own
     // per-phoneme working buffers, so this does not bound total heap usage.
     if (text.empty() || text.size() > 127) return {};
-    const auto phonemes = convert(text);
+    const auto phonemes = natural_phonemes(text);
     if (phonemes.empty() || phonemes.size() > 256) return {};
     StreamResult result;
     for (std::size_t i = 0; i < phonemes.size(); ++i) {
         const auto p = controls(context, i, phonemes[i].c_str());
         if (!valid(p)) return result;
-        PhonemeSynthesisParams native;
-        native.pitchHz = p.pitch_hz;
-        native.speed = p.speed;
-        native.durationMs = p.duration_ms;
-        native.volume = p.volume;
-        native.voicing = p.voicing;
-        native.f0StartRatio = p.f0_start_ratio;
-        native.f0MidRatio = p.f0_mid_ratio;
-        native.f0EndRatio = p.f0_end_ratio;
+        const auto native = native_params(p);
         if (!synth.sayPhoneme(PhonemeType::ARPAbet, phonemes[i], sink, native)) return result;
         if (!sink.flush()) { result.cancelled = true; result.samples = sink.samples(); return result; }
         ++result.phonemes;
@@ -199,7 +264,7 @@ RenderResult render_tools(Vocoder vocoder, std::string_view text, float pitch_hz
         if (!overrides.empty() || pitch_hz != 0) return {};
         PcmSink sink(output, 2);
         PhonemeVocoder synth(ArpabetWAVDictionary);
-        const auto phonemes = convert(text);
+        const auto phonemes = natural_phonemes(text);
         if (phonemes.empty()) return {};
         std::string sequence;
         for (const auto& phoneme : phonemes) {
@@ -234,6 +299,26 @@ RenderResult render_tools(Vocoder vocoder, std::string_view text,
         return render(synth, sink, text, params, {}, visemes);
     }
     return {};
+}
+
+RenderResult render_tools(Vocoder vocoder, const AnalyzedPhrase& phrase,
+                          const SpeechPlan& plan, PhonemeParams params,
+                          std::span<std::int16_t> output, RenderYield yield,
+                          void* yield_context, VisemeTimeline* visemes) {
+    if (visemes) visemes->clear();
+    if (plan.sample_rate != 16000 || !plan.total_samples || plan.total_samples > output.size() ||
+        phrase.phones.size() != plan.phones.size() || phrase.phones.empty() ||
+        phrase.phones.size() > kMaxRhythmPhones || !valid(params)) return {};
+    RenderResult result;
+    if (vocoder == Vocoder::formant) {
+        FormantVocoder synth(16000);
+        result = render_plan(synth, 1, phrase, plan, params, output, yield, yield_context, visemes);
+    } else if (vocoder == Vocoder::psola) {
+        PSOLAVocoder synth(ArpabetWAVDictionary);
+        result = render_plan(synth, 2, phrase, plan, params, output, yield, yield_context, visemes);
+    }
+    if (!result.ok && visemes) visemes->clear();
+    return result;
 }
 
 }  // namespace voice_experiment
