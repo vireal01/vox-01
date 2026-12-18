@@ -85,24 +85,54 @@ during long renders so the FreeRTOS idle task can run. The opt-in
 entry point, fixed phrase and single PSRAM capture buffer. The [evaluation report](../sample/README.md) records the
 control mapping, measurements and capture commands.
 
-`main/display/engine_artwork.hpp` retains the three thinking frames.
 `main/display/viseme_artwork.hpp` contains three closed full frames and four
-replacement patches per renderer, packed in SH1106 page-major order. Formant
-and PSOLA timelines are captured in the same render pass: each production
-`sayPhoneme()` call marks the current output PCM sample count before writing
+replacement patches per renderer, packed in SH1106 page-major order. Pico
+uses the A2 face and the A3 teeth pose. Idle, preparation and playback
+share each renderer's closed speaking base. Each viseme replaces the whole
+mouth rectangle. The closed pose copies the rectangle directly from the
+renderer's base. Formant and PSOLA timelines are captured in the same render
+pass. Each production `sayPhoneme()` call marks the current output PCM sample
+count before writing
 that phone. This preserves the pinned vocoder sequence and counts PSOLA's
 2× output-rate conversion. A bounded 256-event timeline is retained with each
 prepared phrase for Repeat. Pico uses a gated 50 ms absolute-mean envelope from
 dry prepared PCM; it is an amplitude animation, not phoneme alignment.
-Regenerate the packed header with
-`python3 tools/import_visemes.py ASSET_DIRECTORY main/display/viseme_artwork.hpp`;
-the asset host test checks the source PNG geometry and exact patch reconstruction.
+For a Pico-only asset package, run
+`python3 tools/import_visemes.py ASSET_DIRECTORY /tmp/vox-pico-only.generated.hpp`.
+Compare the five arrays with the supplied header, then replace only those
+five Pico declarations in the shared header. The asset host test checks the
+source PNG geometry and exact patch reconstruction.
 
 The playback task publishes an atomic PCM cursor corrected by four 128-frame
-DMA blocks. The app selects the latest event at that cursor. The SH1106 updates
-only the fixed mouth rectangle at 100 kHz; menu/thinking/engine transitions
-still use full frames. Speaking takes priority if playback overlaps preparation. The normal
-menu returns when both operations are idle. Display I/O stays in the app task.
+DMA blocks. The app selects the latest event at that cursor. At 100 kHz,
+a Pico mouth update sends 72 image bytes across three pages, plus I²C
+overhead, at up to 20 Hz. Menu, playback and engine transitions use a full
+frame of 1024 image bytes and take priority over partial updates. The avatar
+is the default screen. It shows the selected renderer at rest and during
+preparation, and animates the playing phrase's renderer during playback.
+Each musical beat advances both pupils through left, center, right and
+center. The phase starts centered, advances to left on the first beat and tracks the
+same unsigned `dac_playback::beat_count()` used by quantized playback. It
+continues across hidden screens, engine changes, FREE/BEAT and click mute.
+Missed beats advance the phase by their count modulo four. The clock
+currently publishes internal beats. The menu's `EXT*` selection is a placeholder.
+
+`main/display/eye_artwork.hpp` stores a one-page rectangle with the original
+eye outlines and the old pupils removed, plus separate pupil positions and
+bitmasks. Each gaze copies the eye background, then draws both pupils. Gaze
+updates send 21 image bytes for Pico, 42 for Formant and 30 for PSOLA, plus
+I²C overhead. Eye and mouth rectangles occupy disjoint pages and update
+independently. A full redraw composes both poses and takes priority.
+A failed partial write leaves its region dirty. A failed full write forces
+another full redraw before partial updates can resume.
+
+An encoder press or turn opens the main menu. An opening turn also moves
+the selection. Encoder presses and turns restart the 10-second inactivity
+timer. The menu takes priority over the avatar while open. Moving a pot
+updates voice controls and temporarily shows the values over the menu or
+avatar. The values stay visible for one second after the last change.
+Encoder input returns directly to menu navigation. Display I/O stays in
+the app task.
 
 ESP Timer samples the six [MVP1 panel inputs](MVP1-WIRING.md#проверка-органов-управления)
 every millisecond. Debounced button actions and complete EC11 quadrature

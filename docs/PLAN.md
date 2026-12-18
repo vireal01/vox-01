@@ -976,10 +976,187 @@ The USB log covered Pico → Formant → PSOLA → Pico, with prepared PCM and
 Trigger events for all three renderers and no panic or reset during the test.
 The owner confirmed the panel test passed.
 
-**Next action** — Resume lip-sync acceptance on hardware. Check pose
-visibility, audio-to-mouth offset, OLED transfer duration, audio dropouts,
-Repeat, rapid triggers and overlays. WAV export was not exercised in this
-device run.
+**Pico A2 artwork and closed-mouth regression** — Pico uses the new closed
+face during preparation and restores the mouth from the engine's base when
+playback returns to closed. A state or engine transition takes priority over
+a partial OLED write. See [display architecture](ARCHITECTURE.md).
+
+**Host** — With `VOX_CHARACTER_ASSET_DIR` set to the extracted Pico package,
+`PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v` passed
+nine tests. `python3 "$VOX_CHARACTER_ASSET_DIR/verify_transitions.py"` passed
+25 byte-exact ordered transitions. The importer reproduced all five supplied
+Pico arrays, and the Formant and PSOLA declarations matched HEAD exactly.
+The `viseme_test`, `experiment_tools_test` and `experiment_stream_test`
+commands above passed again. The production display test passed all 75
+ordered transitions, checked unchanged bytes outside the mouth rectangles,
+and verified the thinking frames. Full/partial redraw priority was checked
+by source inspection.
+
+```sh
+c++ -isystem "$SDK_CPP_HEADERS" -std=c++20 -Wall -Wextra -Werror -I main tests/character_viseme_test.cpp main/display/menu_screen.cpp main/display/oled_text.cpp -o build/host/character_viseme_test && build/host/character_viseme_test
+```
+
+**Target** — With ESP-IDF v5.5.1-dirty active,
+`IDF_COMPONENT_MANAGER=0 ninja -C build/ttstools` and
+`IDF_COMPONENT_MANAGER=0 ninja -C build/baseline` both exited 0. The images
+are 0x2ffb00 and 0x1dbcf0 bytes respectively. TinyTTSTools has 0x500 bytes
+free in the existing 3 MiB app partition.
+
+**Device** — With owner approval, flashed the TinyTTSTools app at
+`0x10000` via USB with the `write_flash --verify @flash_app_args` command
+above. Esptool verified the write and reset the ESP32-S3. Image SHA-256:
+`ae4e9a2c8a4e602bd14a5381482fde3c81a8b6b53e7ec376d4fe6766f4706d25`.
+Post-reset serial logs showed a prepared Pico phrase (38,464 frames), a
+Trigger press and subsequent text generation.
+
+**Avatar and menu timeout** — The avatar is the default OLED screen. An
+encoder press opens the main menu. Encoder activity keeps it open and
+10 seconds without encoder activity returns to the avatar. The menu takes
+priority while open.
+
+**Host** — The `character_viseme_test` command above passed all 75
+transitions again. An ad hoc C++20 check of `Menu::open_main()` confirmed
+that it returns from a submenu and preserves the selected topic and main
+menu row. `c++ -isystem "$SDK_CPP_HEADERS" -std=c++20 -Wall -Wextra -Werror -I main tests/panel_controls_test.cpp -o build/host/panel_controls_test && build/host/panel_controls_test`
+failed at line 32. The test and panel decoder inputs match HEAD.
+
+**Target** — `IDF_COMPONENT_MANAGER=0 ninja -C build/ttstools` and
+`IDF_COMPONENT_MANAGER=0 ninja -C build/baseline` both exited 0.
+The new app images are 0x2ffba0 and 0x1dbd80 bytes. TinyTTSTools has 0x460
+bytes free in the app partition.
+
+**Device** — Flashed the updated TinyTTSTools app at `0x10000` via USB
+with `write_flash --verify @flash_app_args`. Esptool completed verification
+and reset the ESP32-S3. Image SHA-256:
+`81aaa75bd86f4c0a42f45c3fce43dccdc0b74641fd27cd983e0b51bc84cee9d9`.
+The USB boot log showed the SH1106 responding at `0x3c`, the first frame
+sent, panel controls ready and a prepared Pico phrase (60,544 frames).
+The I²C driver emitted the same pull-up warning as before.
+
+**Open menu by turning** — The first encoder detent now opens the main
+menu, moves the selection and starts the same 10-second timer.
+`IDF_COMPONENT_MANAGER=0 ninja -C build/ttstools` and
+`IDF_COMPONENT_MANAGER=0 ninja -C build/baseline` both exited 0.
+The new app images are 0x2ffb90 and 0x1dbd70 bytes.
+
+**Device** — Flashed the TinyTTSTools app at `0x10000` via USB with
+`write_flash --verify @flash_app_args`. Esptool confirmed the data hash
+and reset the ESP32-S3. Image SHA-256:
+`863a1ca561402d0d60ea2af6d8ad7ba1f32bd89830dd69209f277bd80b32198e`.
+The USB boot log showed the SH1106 responding at `0x3c`, the first frame
+sent, panel controls ready and a prepared Pico phrase (47,616 frames).
+The I²C driver emitted the same pull-up warning as before.
+
+**Potentiometer overlay** — Pot movement shows the current control values
+over the avatar or open menu, including during playback. Each detected
+change renews the one-second timeout. The 10-second menu timer continues
+independently. Both target builds passed with
+`IDF_COMPONENT_MANAGER=0 ninja -C build/ttstools` and
+`IDF_COMPONENT_MANAGER=0 ninja -C build/baseline`. The app images are
+0x2ffb20 and 0x1dbd10 bytes. The device is still running the preceding image.
+
+**Clock-synced gaze** — Pico, Formant and PSOLA share their speaking base
+across idle, preparation and playback. Both pupils follow the effective beat
+through left, center and right while the mouth keeps its existing sample
+timeline. See [display architecture](ARCHITECTURE.md). External clock
+acceptance remains blocked because `EXT*` is a placeholder.
+
+**Asset host** — From the extracted gaze package, `python3 verify_assets.py`
+passed all 675 ordered transitions. Compiling `validate_header.cpp` with
+C++20 and running the binary from the package root passed. All three source
+base SHA-256 hashes and twelve existing mouth patches matched the package.
+The already-integrated Pico A2 artwork was retained.
+
+**Production host** — The two display tests passed 675 combined transitions
+in both application orders and 75 mouth transitions respectively.
+`character_gaze_test` also checked frame equality at idle, clock holds,
+skipped beats and wrap. `clock_test`, `quantized_trigger_test` and
+`viseme_test` compiled and passed. Python discovery with the earlier Pico
+package via `VOX_CHARACTER_ASSET_DIR` passed all nine tests. The OLED write
+order, visibility guards and failure handling were checked by source review.
+
+```sh
+for test in character_gaze_test character_viseme_test; do
+  c++ -isystem "$SDK_CPP_HEADERS" -std=c++20 -Wall -Wextra -Werror -I main "tests/$test.cpp" main/display/menu_screen.cpp main/display/oled_text.cpp -o "build/host/$test"
+done
+build/host/character_gaze_test "$VOX_GAZE_ASSET_DIR"
+build/host/character_viseme_test
+for test in clock_test quantized_trigger_test viseme_test; do
+  c++ -isystem "$SDK_CPP_HEADERS" -std=c++20 -Wall -Wextra -Werror -I main "tests/$test.cpp" -o "build/host/$test" && "build/host/$test"
+done
+```
+
+**Target** — `IDF_COMPONENT_MANAGER=0 ninja -C build/ttstools` and
+`IDF_COMPONENT_MANAGER=0 ninja -C build/baseline` both passed with
+ESP-IDF v5.5.1-dirty. App sizes are 0x2ff680 and 0x1db880 bytes.
+TinyTTSTools has 0x980 bytes free in its app partition.
+
+**Device** — Flashed the gaze build's TinyTTSTools app at `0x10000` via
+USB with `write_flash --verify @flash_app_args`. Esptool confirmed the data
+hash and reset the ESP32-S3. Image SHA-256:
+`fb2e3c117f102ebacbc9a62bb4af7e324fc71e19a2973ea0e691d4fe882a7ae4`.
+The USB boot log showed the SH1106 at `0x3c`, the first frame sent, panel
+controls ready and two prepared Pico phrases (32,768 and 33,984 frames).
+The I²C driver emitted the previous pull-up warning. Visual gaze and lip-sync
+acceptance remains pending.
+
+**Five-beat gaze cycle** — The phase now follows left, center, right,
+center, left, with two successive left beats at the cycle boundary.
+`build/host/character_gaze_test "$VOX_GAZE_ASSET_DIR"` passed the updated
+clock sequence, skipped beats, counter wrap and all 675 display transitions.
+`IDF_COMPONENT_MANAGER=0 ninja -C build/ttstools` and
+`IDF_COMPONENT_MANAGER=0 ninja -C build/baseline` both passed. The new
+images are 0x2ff6b0 and 0x1db8a0 bytes.
+
+**Device** — Flashed the TinyTTSTools app at `0x10000` via USB with
+`write_flash --verify @flash_app_args`. Esptool confirmed the data hash
+and reset the ESP32-S3. Image SHA-256:
+`27691a5d40aadf632462f2df03ddd766210ca115d1a25be8f17c39055e284152`.
+The USB boot log showed the SH1106 responding at `0x3c`, the first frame
+sent, panel controls ready and two prepared Pico phrases (23,808 and
+23,040 frames). Visual acceptance remains pending.
+
+**Four-beat gaze cycle** — Left, center, right and center repeat with
+one beat per pose. The owner observed the two-beat left hold in the previous
+image and requested its removal.
+`build/host/character_gaze_test "$VOX_GAZE_ASSET_DIR"` passed the new phase
+sequence and all 675 display transitions.
+`IDF_COMPONENT_MANAGER=0 ninja -C build/ttstools` and
+`IDF_COMPONENT_MANAGER=0 ninja -C build/baseline` both passed. The new
+images are 0x2ff660 and 0x1db860 bytes.
+
+**Device** — Flashed the TinyTTSTools app at `0x10000` via USB with
+`write_flash --verify @flash_app_args`. Esptool confirmed the data hash
+and reset the ESP32-S3. Image SHA-256:
+`8f402bf08009d87279fc62e3dee4d2ba59e7fb5b87557af03b0e033078543789`.
+The USB boot log showed the SH1106 responding at `0x3c`, the first frame
+sent, panel controls ready and two prepared Pico phrases (32,512 and
+40,320 frames). Visual acceptance remains pending.
+
+**Next action** — Verify the following on the 128×64 SH1106:
+
+- At boot and during preparation, Pico shows A2 with a closed mouth.
+- At 60, 120 and higher BPM, verify that left, center, right and center
+  repeat on successive internal beats for all three engines. Repeat with the metronome muted
+  and in both FREE and BEAT. Check that menu and engine transitions preserve
+  phase and that Formant and PSOLA keep the same face during playback.
+- Observe gaze and lip sync together, with special attention to Pico's
+  small pupil movement and to lingering pixels or audio dropouts. Measure
+  the OLED eye and mouth writes separately if instrumentation is available.
+- Open the main menu with a press, then try opening it with a turn after
+  it closes. Turn it near the 10-second deadline and check that the timeout restarts. Let it expire both at idle
+  and during playback, and verify that the avatar returns in the current pose.
+- Turn a potentiometer with the avatar visible and again with the menu open.
+  Verify that values appear immediately, stay visible while changing and
+  give way to the previous screen one second after the final change.
+- During playback, check all five poses and returns to closed mid-phrase.
+  Use P/B/M, A, E/I, O/U and F/V to exercise the phoneme-driven engines.
+  Check head stability, readability, ghost pixels and page flicker.
+- Measure partial transfer duration, update frequency and audio-to-mouth
+  offset. Pico sends 72 image bytes plus I²C overhead per mouth update.
+  Check synthesis and playback timing and listen for audio dropouts.
+- Exercise Trigger, Repeat, rapid triggers, overlays and phrase preparation.
+  Cycle Pico → Formant → PSOLA → Pico and verify the return to the menu.
 
 ## Future milestones
 

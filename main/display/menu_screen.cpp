@@ -1,6 +1,6 @@
 #include "menu_screen.hpp"
 
-#include "engine_artwork.hpp"
+#include "eye_artwork.hpp"
 #include "viseme_artwork.hpp"
 
 #include <algorithm>
@@ -136,21 +136,84 @@ oled::Frame oled::menu_frame(const menu::Menu& state, std::size_t ready, bool pl
     return frame;
 }
 
-oled::Frame oled::character_frame(voice::Engine engine, voice::ToolsPreset tools_preset,
-                                  bool speaking)
+oled::Frame oled::character_frame(voice::Engine engine, voice::ToolsPreset tools_preset, bool)
 {
-    if (speaking) {
-        if (engine == voice::Engine::tinyttstools && tools_preset == voice::ToolsPreset::formant) return unpack(viseme_art::formant_base);
-        if (engine == voice::Engine::tinyttstools) return unpack(viseme_art::psola_base);
-        return unpack(viseme_art::pico_base);
+    if (engine == voice::Engine::tinyttstools && tools_preset == voice::ToolsPreset::formant)
+        return unpack(viseme_art::formant_base);
+    if (engine == voice::Engine::tinyttstools) return unpack(viseme_art::psola_base);
+    return unpack(viseme_art::pico_base);
+}
+
+namespace {
+
+struct EyeRegion {
+    std::array<std::size_t, 4> rect{};
+    const std::uint8_t* background = nullptr;
+    const oled::eye_art::Pupil* pupils = nullptr;
+};
+
+template <std::size_t Width>
+constexpr EyeRegion eye_region(const oled::eye_art::EyeAsset<Width>& asset)
+{
+    return {{asset.x, Width, asset.page, 1}, asset.background.data(), asset.pupils.data()};
+}
+
+template <std::size_t Width>
+constexpr bool valid_eyes(const oled::eye_art::EyeAsset<Width>& asset)
+{
+    if (asset.page >= 4 || asset.x + Width > oled::kWidth) return false;
+    for (const auto& pupil : asset.pupils) {
+        for (std::size_t dy = 0; dy < pupil.rows.size(); ++dy) {
+            if ((pupil.y + dy) / 8 != asset.page) return false;
+            for (const auto x : pupil.x) {
+                for (std::size_t dx = 0; dx < 8; ++dx) {
+                    if ((pupil.rows[dy] & (1u << dx)) &&
+                        (x + dx < asset.x || x + dx >= asset.x + Width)) return false;
+                }
+            }
+        }
     }
-    if (engine == voice::Engine::tinyttstools && tools_preset == voice::ToolsPreset::formant) {
-        return kFormantThinking;
+    return true;
+}
+
+static_assert(valid_eyes(oled::eye_art::pico));
+static_assert(valid_eyes(oled::eye_art::formant));
+static_assert(valid_eyes(oled::eye_art::psola));
+
+EyeRegion character_eyes(voice::Engine engine, voice::ToolsPreset preset)
+{
+    using namespace oled::eye_art;
+    if (engine == voice::Engine::pico) return eye_region(pico);
+    if (engine == voice::Engine::tinyttstools)
+        return preset == voice::ToolsPreset::formant ? eye_region(formant) : eye_region(psola);
+    return {};
+}
+
+}  // namespace
+
+std::array<std::size_t, 4> oled::eye_rect(voice::Engine engine, voice::ToolsPreset tools_preset)
+{
+    return character_eyes(engine, tools_preset).rect;
+}
+
+void oled::apply_character_gaze(Frame& frame, voice::Engine engine, voice::ToolsPreset tools_preset,
+                               Gaze gaze)
+{
+    const auto eyes = character_eyes(engine, tools_preset);
+    const auto index = static_cast<std::size_t>(gaze);
+    if (!eyes.background || index >= 3) return;
+    const auto [x, width, page, pages] = eyes.rect;
+    auto& row = frame[page];
+    std::copy_n(eyes.background, width, row.begin() + x);
+    for (std::size_t eye = 0; eye < 2; ++eye) {
+        const auto& pupil = eyes.pupils[eye];
+        for (std::size_t dy = 0; dy < pupil.rows.size(); ++dy) {
+            const auto pixel = static_cast<std::uint8_t>(1u << ((pupil.y + dy) % 8));
+            for (std::size_t dx = 0; dx < 8; ++dx) {
+                if (pupil.rows[dy] & (1u << dx)) row[pupil.x[index] + dx] |= pixel;
+            }
+        }
     }
-    if (engine == voice::Engine::tinyttstools) {
-        return kPsolaThinking;
-    }
-    return kPicoThinking;
 }
 
 std::array<std::size_t, 4> oled::mouth_rect(voice::Engine engine, voice::ToolsPreset tools_preset)
@@ -164,16 +227,35 @@ void oled::apply_character_viseme(Frame& frame, voice::Engine engine, voice::Too
                                   voice_experiment::Viseme mouth)
 {
     const auto rect = mouth_rect(engine, tools_preset);
-    const auto put = [&](const auto& data) {
-        for (std::size_t p=0; p<rect[3]; ++p)
-            for (std::size_t x=0; x<rect[1]; ++x)
-                frame[rect[2]+p][rect[0]+x] = data[p*rect[1]+x];
+    const auto apply = [&](const auto& base, const auto& wide_open, const auto& spread,
+                           const auto& rounded, const auto& teeth) {
+        using voice_experiment::Viseme;
+        const auto put = [&](const auto& patch) {
+            for (std::size_t p = 0; p < rect[3]; ++p) {
+                std::copy_n(patch.begin() + p * rect[1], rect[1],
+                            frame[rect[2] + p].begin() + rect[0]);
+            }
+        };
+        switch (mouth) {
+            case Viseme::closed:
+                for (std::size_t p = 0; p < rect[3]; ++p) {
+                    const auto page = rect[2] + p;
+                    std::copy_n(base.begin() + page * kWidth + rect[0], rect[1],
+                                frame[page].begin() + rect[0]);
+                }
+                break;
+            case Viseme::wide_open: put(wide_open); break;
+            case Viseme::spread: put(spread); break;
+            case Viseme::rounded: put(rounded); break;
+            case Viseme::teeth: put(teeth); break;
+        }
     };
+    using namespace viseme_art;
     if (engine == voice::Engine::tinyttstools && tools_preset == voice::ToolsPreset::formant) {
-        switch(mouth) { case voice_experiment::Viseme::wide_open: put(viseme_art::formant_wide_open); break; case voice_experiment::Viseme::spread: put(viseme_art::formant_spread); break; case voice_experiment::Viseme::rounded: put(viseme_art::formant_rounded); break; case voice_experiment::Viseme::teeth: put(viseme_art::formant_teeth); break; default: break; }
+        apply(formant_base, formant_wide_open, formant_spread, formant_rounded, formant_teeth);
     } else if (engine == voice::Engine::tinyttstools) {
-        switch(mouth) { case voice_experiment::Viseme::wide_open: put(viseme_art::psola_wide_open); break; case voice_experiment::Viseme::spread: put(viseme_art::psola_spread); break; case voice_experiment::Viseme::rounded: put(viseme_art::psola_rounded); break; case voice_experiment::Viseme::teeth: put(viseme_art::psola_teeth); break; default: break; }
+        apply(psola_base, psola_wide_open, psola_spread, psola_rounded, psola_teeth);
     } else {
-        switch(mouth) { case voice_experiment::Viseme::wide_open: put(viseme_art::pico_wide_open); break; case voice_experiment::Viseme::spread: put(viseme_art::pico_spread); break; case voice_experiment::Viseme::rounded: put(viseme_art::pico_rounded); break; case voice_experiment::Viseme::teeth: put(viseme_art::pico_teeth); break; default: break; }
+        apply(pico_base, pico_wide_open, pico_spread, pico_rounded, pico_teeth);
     }
 }

@@ -57,14 +57,6 @@ void log_boot_diagnostics()
     ESP_LOGI(kTag, "Detected PSRAM: %zu bytes", psram_size);
 }
 
-void show_frame(Sh1106& display, const oled::Frame& frame)
-{
-    const esp_err_t err = display.show(frame);
-    if (err != ESP_OK) {
-        ESP_LOGW(kTag, "OLED update failed: %s", esp_err_to_name(err));
-    }
-}
-
 const char* panel_message(panel::Event event)
 {
     switch (event) {
@@ -174,16 +166,23 @@ extern "C" void app_main()
     unsigned displayed_beat = dac_playback::beat_count();
     std::size_t displayed_ready = phrase_bank::ready_count();
     bool displayed_playing = false;
-    bool displayed_character = false;
+    bool displayed_character = true;
     bool displayed_speaking = false;
-    auto displayed_character_engine = voice::Engine::pico;
-    auto displayed_character_preset = voice::ToolsPreset::psola;
+    auto displayed_character_engine = menu.active_engine();
+    auto displayed_character_preset = menu.active_tools_preset();
     auto displayed_mouth = voice_experiment::Viseme::closed;
+    oled::GazeClock gaze_clock;
+    auto displayed_gaze = gaze_clock.update(displayed_beat);
+    bool eye_write_failed = false;
+    bool mouth_write_failed = false;
+    bool full_write_failed = false;
     TickType_t displayed_mouth_update = 0;
     static oled::Frame character_frame_cache{};
+    character_frame_cache = oled::character_frame(displayed_character_engine, displayed_character_preset, false);
+    oled::apply_character_gaze(character_frame_cache, displayed_character_engine,
+                              displayed_character_preset, displayed_gaze);
     Sh1106 display(board::kOled);
-    const auto display_status = display.initialize(
-        oled::menu_frame(menu, displayed_ready, displayed_playing, bank_status == ESP_OK));
+    const auto display_status = display.initialize(character_frame_cache);
     if (display_status != ESP_OK) {
         ESP_LOGW(kTag, "OLED initialization failed: %s. Phrase output is available on serial.",
                  esp_err_to_name(display_status));
@@ -208,7 +207,10 @@ extern "C" void app_main()
     bool playing = false;
     playback::QuantizedTrigger pending;
     bool displayed_pending = false;
+    bool menu_visible = false;
+    TickType_t last_menu_input = 0;
     bool pots_overlay = false;
+    bool displayed_pots_overlay = false;
     TickType_t pots_overlay_until = 0;
     unsigned seen_pot_movement = pot::movement_count();
     const auto eligible_for_repeat = [&] {
@@ -281,7 +283,20 @@ extern "C" void app_main()
                 pots_overlay = false;
                 apply_selection();
             }
-            if (menu.handle(event)) apply_selection();
+            const bool encoder_press = event == panel::Event::encoder_clicked ||
+                                       event == panel::Event::encoder_held;
+            const bool encoder_turn = event == panel::Event::encoder_left ||
+                                      event == panel::Event::encoder_right;
+            if (encoder_press || encoder_turn) {
+                const bool opening_menu = !menu_visible;
+                if (opening_menu) {
+                    menu.open_main();
+                    menu_visible = true;
+                }
+                last_menu_input = xTaskGetTickCount();
+                pots_overlay = false;
+                if ((!opening_menu || encoder_turn) && menu.handle(event)) apply_selection();
+            }
             if (!menu.sync_beat()) pending.cancel();
             dac_playback::configure_clock(menu.bpm(), menu.metronome_enabled(), menu.volume());
             if (event == panel::Event::trigger || event == panel::Event::repeat) {
@@ -297,6 +312,7 @@ extern "C" void app_main()
         wav_serial::poll(exportable ? latest->audio : PcmAudio{});
 
         const auto beat = dac_playback::beat_count();
+        const auto gaze = gaze_clock.update(beat);
         if (pending.pending() && wav_serial::download_in_progress()) pending.cancel();
         if (pending.missed(beat)) pending.cancel();
         if (pending.ready(beat)) {
@@ -305,17 +321,19 @@ extern "C" void app_main()
             start_playback(repeat);
         }
         const auto ready = phrase_bank::ready_count();
-        const auto render_state = phrase_bank::render_state();
-        const bool character_visible = playing || render_state.thinking;
+        const auto now_ticks = xTaskGetTickCount();
+        if (menu_visible &&
+            static_cast<TickType_t>(now_ticks - last_menu_input) >= pdMS_TO_TICKS(10000)) {
+            menu_visible = false;
+        }
         const bool character_speaking = playing;
         const auto character_engine = playing && latest
-            ? latest->selection.engine : render_state.engine;
+            ? latest->selection.engine : menu.active_engine();
         const auto character_preset = playing && latest
-            ? latest->selection.tools_preset : render_state.tools_preset;
+            ? latest->selection.tools_preset : menu.active_tools_preset();
         const auto mouth = playing && latest
             ? latest->visemes.at(dac_playback::played_sample_position())
             : voice_experiment::Viseme::closed;
-        const auto now_ticks = xTaskGetTickCount();
         const auto pot_movement = pot::movement_count();
         if (pot_movement != seen_pot_movement) {
             seen_pot_movement = pot_movement;
@@ -324,29 +342,44 @@ extern "C" void app_main()
             refresh_voice_controls();
         }
         if (pots_overlay && static_cast<int32_t>(now_ticks - pots_overlay_until) >= 0) pots_overlay = false;
-        if (display_status == ESP_OK && character_visible && character_speaking && mouth != displayed_mouth &&
-            static_cast<TickType_t>(now_ticks - displayed_mouth_update) >= pdMS_TO_TICKS(50) &&
-            character_engine == displayed_character_engine && character_preset == displayed_character_preset) {
-            oled::apply_character_viseme(character_frame_cache, character_engine, character_preset, mouth);
-            const auto rect = oled::mouth_rect(character_engine, character_preset);
-            const auto err = display.show_region(character_frame_cache, rect[0], rect[1], rect[2], rect[3]);
-            if (err == ESP_OK) { displayed_mouth = mouth; displayed_mouth_update = now_ticks; }
-        }
+        const bool character_visible = !menu_visible && !pots_overlay;
         const bool character_redraw = character_visible &&
-            (character_visible != displayed_character || character_speaking != displayed_speaking ||
+            (full_write_failed || character_visible != displayed_character || character_speaking != displayed_speaking ||
              character_engine != displayed_character_engine || character_preset != displayed_character_preset);
         const bool menu_redraw = !character_visible &&
-            (pots_overlay || menu != displayed_menu || ready != displayed_ready || playing != displayed_playing ||
+            (full_write_failed || pots_overlay || pots_overlay != displayed_pots_overlay || menu != displayed_menu || ready != displayed_ready || playing != displayed_playing ||
              beat != displayed_beat || pending.pending() != displayed_pending || character_visible != displayed_character);
+        if (display_status == ESP_OK && character_visible && !character_redraw) {
+            if (gaze != displayed_gaze || eye_write_failed) {
+                const auto rect = oled::eye_rect(character_engine, character_preset);
+                if (rect[1] != 0) {
+                    oled::apply_character_gaze(character_frame_cache, character_engine, character_preset, gaze);
+                    eye_write_failed = display.show_region(character_frame_cache, rect[0], rect[1],
+                                                           rect[2], rect[3]) != ESP_OK;
+                    if (!eye_write_failed) displayed_gaze = gaze;
+                }
+            }
+            if (character_speaking && (mouth != displayed_mouth || mouth_write_failed) &&
+                static_cast<TickType_t>(now_ticks - displayed_mouth_update) >= pdMS_TO_TICKS(50)) {
+                oled::apply_character_viseme(character_frame_cache, character_engine, character_preset, mouth);
+                const auto rect = oled::mouth_rect(character_engine, character_preset);
+                mouth_write_failed = display.show_region(character_frame_cache, rect[0], rect[1],
+                                                         rect[2], rect[3]) != ESP_OK;
+                if (!mouth_write_failed) {
+                    displayed_mouth = mouth;
+                    displayed_mouth_update = now_ticks;
+                }
+            }
+        }
         if (display_status == ESP_OK && (character_redraw || menu_redraw)) {
+            esp_err_t frame_status;
             if (character_visible) {
                 character_frame_cache = oled::character_frame(character_engine, character_preset,
                                                                character_speaking);
                 if (character_speaking) oled::apply_character_viseme(character_frame_cache, character_engine,
                                                                       character_preset, mouth);
-                show_frame(display, character_frame_cache);
-                displayed_mouth = character_speaking ? mouth : voice_experiment::Viseme::closed;
-                displayed_mouth_update = now_ticks;
+                oled::apply_character_gaze(character_frame_cache, character_engine, character_preset, gaze);
+                frame_status = display.show(character_frame_cache);
             }
             else if (pots_overlay) {
                 std::array<std::string_view, 3> labels{"SPEED", "CHAOS", "TONE"};
@@ -382,10 +415,23 @@ extern "C" void app_main()
                         values[i] = value_storage[i].data();
                     }
                 }
-                show_frame(display, oled::pots_frame(labels, values));
+                frame_status = display.show(oled::pots_frame(labels, values));
             }
-            else show_frame(display, oled::menu_frame(menu, ready, playing, bank_status == ESP_OK, beat, pending.pending()));
+            else frame_status = display.show(oled::menu_frame(menu, ready, playing, bank_status == ESP_OK, beat, pending.pending()));
+            full_write_failed = frame_status != ESP_OK;
+            if (full_write_failed) {
+                ESP_LOGW(kTag, "OLED update failed: %s", esp_err_to_name(frame_status));
+                continue;
+            }
+            if (character_visible) {
+                eye_write_failed = false;
+                mouth_write_failed = false;
+                displayed_gaze = gaze;
+                displayed_mouth = character_speaking ? mouth : voice_experiment::Viseme::closed;
+                displayed_mouth_update = now_ticks;
+            }
             displayed_menu = menu;
+            displayed_pots_overlay = pots_overlay;
             displayed_beat = beat;
             displayed_ready = ready;
             displayed_playing = playing;
