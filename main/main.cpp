@@ -246,12 +246,14 @@ extern "C" void app_main()
                 break;
             }
             ESP_LOGI(kPanelTag, "%s", panel_message(event));
-            if (menu.handle(event) && phrase_bank::select(menu.active_topic(), menu.active_preset())) {
+            if (menu.handle(event) && phrase_bank::select(menu.active_topic(), menu.active_preset(), menu.active_engine())) {
                 pending.cancel();
                 selection = phrase_bank::selection();
                 const auto name = voice::preset(selection.preset).name;
-                ESP_LOGI(kTag, "Selection changed: %.*s preset, revision %" PRIu32,
-                         static_cast<int>(name.size()), name.data(), selection.revision);
+                const auto engine_name = voice::engine_name(selection.engine);
+                ESP_LOGI(kTag, "Selection changed: %.*s preset, engine=%.*s, revision %" PRIu32,
+                         static_cast<int>(name.size()), name.data(),
+                         static_cast<int>(engine_name.size()), engine_name.data(), selection.revision);
                 discard_stale();
             }
             if (!menu.sync_beat()) pending.cancel();

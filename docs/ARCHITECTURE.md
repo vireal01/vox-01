@@ -53,6 +53,16 @@ active selection revision. After a selection change, the app holds an old
 slot until playback and any already-started WAV transfer finish, then
 releases it. The playback task only signals completion.
 
+The optional CMU experiment extends the selection revision with an engine ID.
+The producer renders the same pending text using either PicoTTS or the CMU
+SLT diphone bank, and publication rejects stale selections. CMU reads its
+16 kHz PCM units from the flash-embedded bank into the existing PSRAM slot;
+its fixed pitch and rate do not use Pico presets. A missing pair is bridged
+with recorded silence only when both boundary units exist, otherwise rendering
+fails and is discarded so later text can be prepared. The experimental build
+uses a separate 12 MiB app partition. See the
+[CMU build and limitations](VOICE-ENGINE-EXPERIMENT.md#cmu-slt-firmware-experiment).
+
 The [preset catalog](../main/audio/voice_presets.hpp) separates the
 read-only Pico model from a preset's pitch, rate and gain percentages.
 The menu snapshots a candidate independently of the active preset. The
@@ -87,7 +97,7 @@ for the selected topic and fits in 60 bytes. The base build uses three
 built-in lines per topic. A failed TinyStories turn uses those same lines.
 The model's original story continuation API is exercised by the host test.
 
-A single FreeRTOS producer generates text and runs PicoTTS before
+A single FreeRTOS producer generates text and synthesizes speech before
 publishing each pair. The bank requests two entries at boot and on topic
 changes, and one replacement each time the app consumes an entry. On
 dual-core ESP32-S3 the producer runs on the other core from the app task.

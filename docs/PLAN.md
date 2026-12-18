@@ -634,6 +634,122 @@ measurements and playback regression. Phase 4
 can proceed independently. Continue the existing OLED/listening, analog
 latency/retrigger and ADC checks when the relevant hardware is available.
 
+## Voice engine experiment — baseline investigation
+
+**Requested scope** — Compare the neural TinyTTS, TinyTTSTools PSOLA and
+Formant engines with the same phrases and experimental Pitch/Rate controls.
+The existing firmware baseline is PicoTTS, not TinyTTS. PicoTTS remains the normal mode; the owner confirmed that TinyTTS, PSOLA
+and Formant are selected inside the experiment. The existing clock/trigger work
+and its outstanding acceptance remain recorded above.
+
+**Baseline** — ESP-IDF 5.5.1, en-US PicoTTS, mono signed PCM16 at 16 kHz,
+PCM5102A playback and prepared-phrase FIFO. The most recent recorded LLM
+image size is 3,014,112 bytes (independent-clock image above); no new
+baseline peak memory or trigger-to-audio measurement has been collected.
+The app partition is 3 MiB. The upstream TinyTTS recommended model assets
+are about 4.21 MB, so fitting all engines requires a new flash layout and
+actual budget measurements.
+
+**Dependency investigation** — TinyTTSTools revision
+`99a190ddf5cdbb3e4b050b7f6a5e1a8c24f25cd1`; TinyTTS revision
+`7ee9c5bd74fc6108fca3e57c6a3acd036c759dc7`. These are investigated
+revisions, not yet project dependencies. TinyTTSTools exposes separate
+phoneme pitch, speed and duration; duration takes precedence over speed.
+Its bundled Arpabet recordings are 8 kHz, so PSOLA output needs conversion
+before the existing 16 kHz playback path. The recordings were generated
+from MBROLA voices; their redistribution and use terms need independent
+verification before distribution. Apache-2.0 for source code alone does
+not establish rights to every voice or dictionary asset.
+
+**Host** — TinyTTSTools upstream tests were configured using
+`cmake -S /tmp/vox01-tinyttstools -B /tmp/vox01-tinyttstools-check -G Ninja -DCMAKE_MAKE_PROGRAM="$NINJA" -DADD_AUDIO_TOOLS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_DESKTOP_MAIN=OFF -DBUILD_TESTS=ON -DCMAKE_CXX_FLAGS="-isystem $SDK_CPP_HEADERS"`, built with `cmake --build /tmp/vox01-tinyttstools-check -j4`, and run with `ctest --test-dir /tmp/vox01-tinyttstools-check --output-on-failure`. Twelve of 14 test executables passed; `test_audio_format_decoder` and the rising-pitch assertion in `test_psola_vocoder` failed. These are upstream host results, not VOX-01 hardware results.
+
+**Adapter host** — `tests/experiment_tools_test.cpp` passed bounded-buffer,
+nonzero PCM and slower-rate checks for PSOLA and Formant. The three-engine
+host test in [experiment documentation](VOICE-ENGINE-EXPERIMENT.md) passed
+with the pinned checkouts and TinyTTS's 16 kHz assets. This is not a device
+or listening test.
+
+**Target** — `IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B "$OUT" -D "SDKCONFIG=$OUT/sdkconfig" -D COMPONENTS=main -D "EXTRA_COMPONENT_DIRS=$PICO" -D "VOX_TTS_TOOLS_DIR=$TOOLS" -D "VOX_TINYTTS_DIR=$TINY" build` passed with ESP-IDF 5.5.1. The adapter objects compiled, but the firmware does not call them and the linker can discard them. No model data is embedded. The 1,938,368-byte image is therefore not a three-engine firmware size measurement. A second link forced the common adapter into the image and passed at 2,232,192 bytes without TinyTTS model data; it is still not an operational three-engine firmware.
+
+**Listening** — The owner heard the initial host samples and wants to keep
+both PSOLA and Formant while improving intelligibility. Their default G2P
+mispronounced three of four words in the test phrase relative to the full CMU
+dictionary. Full-dictionary and slower/no-word-pause host samples were made
+for comparison; user evaluation remains pending.
+
+**Device** — No experiment firmware has been flashed and no new hardware
+measurements or device listening results have been collected.
+
+**Next action** — Connect the experimental interface to the firmware, load
+and budget model assets, implement the Voice Engine menu and trigger/ADC
+snapshots, make TinyTTS allocation failures recoverable, and verify on device. Investigate upstream test failures and
+verify voice-data rights before distributing assets.
+
+### Streaming phoneme experiment — host prototype, device integration pending
+
+**Scope** — The owner supplied a streaming plan: compare PhonemeVocoder and
+PSOLA using the same G2P and recordings, then update PSOLA/Formant parameters
+on phoneme boundaries without rebuilding the phrase. Preserve PicoTTS and the
+existing audio path. See [experiment details](VOICE-ENGINE-EXPERIMENT.md).
+
+**Host** — `c++ -isystem "$SDK_CPP_HEADERS" -std=c++20 -I main -I "$TOOLS/src" tests/experiment_stream_test.cpp main/audio/experiment_tools.cpp -o /tmp/vox-stream-test && /tmp/vox-stream-test` passed control-snapshot, bounded sink chunk, cancellation and output-duration checks. The corresponding `experiment_tools_test.cpp` command passed PhonemeVocoder and pitch-rejection checks. Host comparisons for the three plan phrases emitted no full-scale PCM samples; no analog output was tested.
+
+**Target** — `IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B "$OUT" build` passed with the prior recorded ESP-IDF 5.5.1 experiment configuration. The new source compiled; the render interface was forced into the link, but the streaming function is not yet called by firmware and may be discarded. The 2,236,752-byte image has no TinyTTS model data and is not an operational four-engine build.
+
+**Device** — No new firmware flashed. Menu selection, asynchronous ADC
+snapshot, bounded I2S backpressure, underrun reporting, safe retrigger and
+physical timing/memory verification are not implemented or validated.
+
+**Next action** — Wire a cancellable producer and bounded consumer into the
+existing playback task and control/UI paths, preserve the normal PicoTTS
+mode, load model assets safely, then test on device and reconcile acceptance.
+
+### CMU SLT embedded experiment — implementation, device verification pending
+
+**Scope** — Owner approved testing the single-speaker CMU ARCTIC SLT voice on
+ESP32-S3. Optional experimental firmware adds PICO / CMU SLT under Voice →
+Engine, preserves TinyStories and the PCM5102A pipeline, and keeps Pico as the
+default. CMU uses a generated one-unit-per-pair bank, not the earlier
+phrase-specific contextual selector. TinyTTS, PSOLA and Formant remain host
+prototypes rather than selectable firmware voices. See [build and selection](VOICE-ENGINE-EXPERIMENT.md#cmu-slt-firmware-experiment).
+
+**Host** — `tests/cmu_menu_test.cpp` passed menu confirm/cancel, FIFO invalidation
+and stale-entry rejection with `-DVOX_CMU=1`. `tests/cmu_diphone_test.cpp`
+passed valid text, invalid bank, empty text and buffer-overflow checks against
+the generated bank. All 48 built-in fallback phrases rendered with the tested
+bank after adding silence-bridge fallback for missing pairs. The clock and voice
+preset host checks and eight Python WAV tests passed. These checks do not prove
+coverage of arbitrary generated text or quality on the device.
+
+**Target** — ESP-IDF 5.5.1 built TinyStories + Pico + CMU using the documented
+CMU configuration. Bank: 1,305 pairs, 4,190,728 bytes. Firmware image:
+9,058,752 bytes, in a 12 MiB factory partition on the 16 MiB board. Host assets
+and the raw corpus are not versioned. The CMU voice's normal speed and pitch
+are fixed; per-phoneme controls remain future work.
+
+**Device** — Board identified as ESP32-S3 rev 0.2 with 8 MiB PSRAM. A full
+flash backup was read before changing partitions. The first CMU build and
+partition table were flashed with verified hashes. USB logs showed Pico
+preparation, a panel selection to CMU, and preparation of four CMU Water
+phrases; the first two prepared from retained text took 68 and 30 ms. The
+owner confirmed that CMU was audible after triggering. Trigger and Repeat
+button events were observed, but individual playback completions, WAV export,
+listening quality, resource peaks and long-run memory stability were not
+measured. During a later TinyStories inference, free PSRAM was reported as
+6,302,132 / 5,044,652 / 6,302,132 bytes before / active / after, with
+333,603 bytes internal free. A final image updated the main-screen voice label;
+the application was flashed with verified hash and the subsequent USB log
+showed a Pico phrase prepared after reboot. The screen label was verified by a
+host framebuffer test, not independently read from the panel. A subsequent
+host-tested fix discards a failed CMU text instead of retrying it indefinitely;
+that fix passed the target build but has not been flashed or tested on device.
+
+**Next action** — Flash and verify the queue-error fix and main-screen label on
+the panel; compare CMU
+and Pico through repeated playback and WAV export. Investigate missing pairs,
+measure peak memory and assess voice quality over varied generated text.
+
 ## Future milestones
 
 These are proposed scopes. Each needs explicit approval to become active.

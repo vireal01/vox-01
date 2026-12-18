@@ -18,6 +18,7 @@ struct Selection {
     voice::PresetId preset = voice::kDefaultPreset;
     std::uint32_t revision = 0;
     std::uint32_t topic_revision = 0;
+    voice::Engine engine = voice::Engine::pico;
     bool operator==(const Selection&) const = default;
 };
 
@@ -46,14 +47,15 @@ public:
     PendingText next_text() const { return pending_.front(); }
 
     template <typename Invalidate>
-    bool select(topics::Topic topic, voice::PresetId preset, Invalidate invalidate)
+    bool select(topics::Topic topic, voice::PresetId preset, Invalidate invalidate,
+                voice::Engine engine = voice::Engine::pico)
     {
-        if (selection_.topic == topic && selection_.preset == preset) {
+        if (selection_.topic == topic && selection_.preset == preset && selection_.engine == engine) {
             return false;
         }
         const bool topic_changed = selection_.topic != topic;
         selection_ = {topic, preset, selection_.revision + 1,
-                      selection_.topic_revision + topic_changed};
+                      selection_.topic_revision + topic_changed, engine};
         if (topic_changed) {
             pending_ = {};
             pending_count_ = 0;
@@ -97,6 +99,17 @@ public:
         pending_.front() = std::exchange(pending_.back(), PendingText{});
         --pending_count_;
         entries_[size_++] = entry;
+        return true;
+    }
+
+    // Drop a failed render only if it still belongs to the active selection.
+    bool discard_text(Selection request)
+    {
+        if (request != selection_ || pending_count_ == 0) {
+            return false;
+        }
+        pending_.front() = std::exchange(pending_.back(), PendingText{});
+        --pending_count_;
         return true;
     }
 

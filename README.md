@@ -156,6 +156,10 @@ open the topic grid. Turn through the 16 topics in row order, from Water
 to Void. Passing the middle switches pages in either direction. Tap to
 confirm or hold for one second to cancel. Direction displays Memory.
 
+The optional [CMU SLT experiment](docs/VOICE-ENGINE-EXPERIMENT.md#cmu-slt-firmware-experiment)
+adds an Engine selector under Voice. The default firmware retains its Pico
+preset menu; the CMU build uses a larger application partition.
+
 ### Select a voice preset
 
 Tap **Voice**, then tap **Preset**. The Voice submenu shows the Pico
