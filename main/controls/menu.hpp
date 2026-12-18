@@ -41,6 +41,8 @@ public:
         return false;
     }
 
+    void open_main() { screen_ = Screen::main; }
+
     Row row() const { return row_; }
     Screen screen() const { return screen_; }
     topics::Topic active_topic() const { return active_topic_; }
