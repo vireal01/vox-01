@@ -7,7 +7,7 @@ namespace phrase_bank {
 
 // App-task API. Start warming up two entries for the default topic.
 esp_err_t start();
-bool select(topics::Topic topic, voice::PresetId preset);
+bool select(topics::Topic topic, voice::PresetId preset, voice::Engine engine = voice::Engine::pico);
 Selection selection();
 std::size_t ready_count();
 

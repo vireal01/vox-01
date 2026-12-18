@@ -8,6 +8,9 @@
 
 namespace voice {
 
+enum class Engine { pico, cmu };
+constexpr std::string_view engine_name(Engine e) { return e == Engine::cmu ? "CMU SLT" : "PICO"; }
+
 struct Model {
     unsigned id;
     std::string_view name;

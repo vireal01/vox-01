@@ -11,6 +11,11 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "speech_synthesizer.hpp"
+#ifdef VOX_CMU
+#include "cmu_diphone.hpp"
+extern const std::uint8_t cmu_bank_start[] asm("_binary_slt_bin_start");
+extern const std::uint8_t cmu_bank_end[] asm("_binary_slt_bin_end");
+#endif
 #include "text/text_generator.hpp"
 
 namespace {
@@ -85,9 +90,22 @@ void produce(void*)
             const auto& preset = voice::preset(selection.preset);
             auto& phrase = slot->phrase;
             phrase.text = pending.text;
-            esp_err_t err = speech::synthesize(phrase.text.data(), slot->storage, phrase.audio,
-                                              preset.synthesis);
-            if (err == ESP_ERR_INVALID_SIZE && pending.fallback.front() &&
+            esp_err_t err;
+#ifdef VOX_CMU
+            if (selection.engine == voice::Engine::cmu) {
+                const auto rendered = cmu_diphone::render(
+                    {cmu_bank_start, static_cast<std::size_t>(cmu_bank_end - cmu_bank_start)},
+                    phrase.text.data(), slot->storage);
+                err = rendered.error == cmu_diphone::Result::Error::none ? ESP_OK : ESP_FAIL;
+                if (err == ESP_OK) phrase.audio = {slot->storage.first(rendered.samples), 16000};
+                else ESP_LOGW(kTag, "CMU render error %d", static_cast<int>(rendered.error));
+            } else
+#endif
+            {
+                err = speech::synthesize(phrase.text.data(), slot->storage, phrase.audio,
+                                         preset.synthesis);
+            }
+            if (selection.engine == voice::Engine::pico && err == ESP_ERR_INVALID_SIZE && pending.fallback.front() &&
                 phrase.text != pending.fallback) {
                 bool still_selected;
                 {
@@ -102,6 +120,14 @@ void produce(void*)
             }
             if (err != ESP_OK) {
                 ESP_LOGW(kTag, "Speech preparation failed: %s", esp_err_to_name(err));
+#ifdef VOX_CMU
+                if (selection.engine == voice::Engine::cmu) {
+                    const std::lock_guard lock(ready_mutex);
+                    // A missing transition or oversized render must not block
+                    // all later phrases. A changed selection owns its own text.
+                    ready.discard_text(selection);
+                }
+#endif
                 recycle(slot);
                 // A selection change can interrupt the retry delay.
                 ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1000));
@@ -121,9 +147,11 @@ void produce(void*)
                 }
             }
             if (published) {
-                ESP_LOGI(kTag, "Prepared %.*s phrase %" PRIu32 " [%.*s] in %" PRId64 " ms (%zu frames): %s",
+                const auto engine_name = voice::engine_name(selection.engine);
+                ESP_LOGI(kTag, "Prepared %.*s phrase %" PRIu32 " [%.*s] engine=%.*s in %" PRId64 " ms (%zu frames): %s",
                          static_cast<int>(topic_name.size()), topic_name.data(), prepared.id,
                          static_cast<int>(preset.name.size()), preset.name.data(),
+                         static_cast<int>(engine_name.size()), engine_name.data(),
                          (esp_timer_get_time() - started) / 1000,
                          prepared.audio.samples.size(), prepared.text.data());
             }
@@ -162,7 +190,7 @@ esp_err_t phrase_bank::start()
     return ESP_ERR_NO_MEM;
 }
 
-bool phrase_bank::select(topics::Topic topic, voice::PresetId preset)
+bool phrase_bank::select(topics::Topic topic, voice::PresetId preset, voice::Engine engine)
 {
     if (!producer) {
         return false;
@@ -174,7 +202,7 @@ bool phrase_bank::select(topics::Topic topic, voice::PresetId preset)
                 slot->phrase.audio = {};
                 recycle(slot);
                 return text;
-            })) {
+            }, engine)) {
             return false;
         }
     }

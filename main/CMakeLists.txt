@@ -16,6 +16,53 @@ if(VOX_VOICE_PRESETS)
     return()
 endif()
 
+set(VOX_CMU_BANK "" CACHE FILEPATH "Generated CMU ARCTIC diphone bank")
+set(VOX_TTS_TOOLS_DIR "" CACHE PATH "Pinned TinyTTSTools checkout for the voice experiment")
+set(VOX_TINYTTS_DIR "" CACHE PATH "Pinned TinyTTS checkout for the voice experiment")
+set(voice_experiment_sources "")
+function(check_voice_checkout path expected)
+    execute_process(COMMAND git -C "${path}" rev-parse HEAD
+                    RESULT_VARIABLE status OUTPUT_VARIABLE revision
+                    OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    if(NOT status EQUAL 0 OR NOT revision STREQUAL expected)
+        message(FATAL_ERROR "Voice experiment checkout must be at ${expected}: ${path}")
+    endif()
+endfunction()
+if(VOX_TTS_TOOLS_DIR)
+    if(NOT EXISTS "${VOX_TTS_TOOLS_DIR}/src/TinyTTSTools/Vocoder/PSOLAVocoder.h")
+        message(FATAL_ERROR "VOX_TTS_TOOLS_DIR must point to a TinyTTSTools checkout")
+    endif()
+    check_voice_checkout("${VOX_TTS_TOOLS_DIR}" "99a190ddf5cdbb3e4b050b7f6a5e1a8c24f25cd1")
+    set(voice_experiment_sources "audio/experiment_tools.cpp")
+    set_source_files_properties("audio/experiment_tools.cpp" PROPERTIES COMPILE_OPTIONS "-fexceptions;-Wno-error=comment")
+endif()
+
+if(VOX_TINYTTS_DIR)
+    if(NOT EXISTS "${VOX_TINYTTS_DIR}/src/TinyTTS.h")
+        message(FATAL_ERROR "VOX_TINYTTS_DIR must point to a TinyTTS checkout")
+    endif()
+    check_voice_checkout("${VOX_TINYTTS_DIR}" "7ee9c5bd74fc6108fca3e57c6a3acd036c759dc7")
+    list(APPEND voice_experiment_sources "audio/experiment_tiny.cpp")
+endif()
+
+if(VOX_TTS_TOOLS_DIR AND VOX_TINYTTS_DIR)
+    list(APPEND voice_experiment_sources "audio/experiment_engine.cpp")
+endif()
+
+set(cmu_assets "")
+if(VOX_CMU_BANK)
+    if(NOT VOX_TTS_TOOLS_DIR OR NOT EXISTS "${VOX_CMU_BANK}")
+        message(FATAL_ERROR "CMU requires VOX_TTS_TOOLS_DIR and an existing VOX_CMU_BANK")
+    endif()
+    get_filename_component(cmu_bank_name "${VOX_CMU_BANK}" NAME)
+    if(NOT cmu_bank_name STREQUAL "slt.bin")
+        message(FATAL_ERROR "CMU bank must be named slt.bin")
+    endif()
+    list(APPEND voice_experiment_sources "audio/cmu_diphone.cpp")
+    set_source_files_properties("audio/cmu_diphone.cpp" PROPERTIES COMPILE_OPTIONS "-fexceptions;-Wno-error=comment")
+    set(cmu_assets "${VOX_CMU_BANK}")
+endif()
+
 set(llm_sources "")
 set(llm_assets "")
 set(VOX_LLM_ASSETS "" CACHE PATH "Directory with the pinned TinyStories checkpoint and tokenizer")
@@ -38,12 +85,25 @@ endif()
 
 idf_component_register(
     SRCS "main.cpp" "controls/pot_diagnostics.cpp" "display/menu_screen.cpp" "display/oled_text.cpp" "display/sh1106.cpp" "text/text_generator.cpp"
-         "audio/speech_synthesizer.cpp" "audio/dac_playback.cpp" "audio/phrase_bank.cpp" "transport/wav_serial.cpp" ${llm_sources}
+         "audio/speech_synthesizer.cpp" "audio/dac_playback.cpp" "audio/phrase_bank.cpp" "transport/wav_serial.cpp" ${llm_sources} ${voice_experiment_sources}
     PRIV_INCLUDE_DIRS "."
-    EMBED_FILES ${llm_assets}
+    EMBED_FILES ${llm_assets} ${cmu_assets}
     PRIV_REQUIRES esp_adc esp_driver_gpio esp_driver_i2c esp_driver_i2s esp_hw_support esp_psram
                   esp_system esp_timer spi_flash heap freertos log esp_driver_uart esp_driver_usb_serial_jtag mbedtls picotts vfs
 )
+
+if(VOX_TTS_TOOLS_DIR)
+    target_include_directories(${COMPONENT_LIB} PRIVATE "${VOX_TTS_TOOLS_DIR}/src")
+endif()
+
+if(VOX_TINYTTS_DIR)
+    target_include_directories(${COMPONENT_LIB} PRIVATE "${VOX_TINYTTS_DIR}/src")
+endif()
+
+if(VOX_CMU_BANK)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE VOX_CMU=1)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${VOX_CMU_BANK}")
+endif()
 
 if(VOX_LLM_ASSETS)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${llm_assets})

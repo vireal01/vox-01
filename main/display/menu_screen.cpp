@@ -60,11 +60,19 @@ void draw_voice(oled::Frame& frame, const menu::Menu& state)
 {
     oled::draw_text(frame, 5, 2, "VOICE");
 
+#ifdef VOX_CMU
+    oled::draw_text(frame, 6, 20, "ENGINE");
+    right(frame, 20, voice::engine_name(state.active_engine()));
+    oled::draw_text(frame, 6, 32, "PRESET");
+    right(frame, 32, state.active_engine() == voice::Engine::cmu ? "N/A" : voice::preset(state.active_preset()).name);
+    oled::invert_rect(frame, 4, state.voice_row() == menu::VoiceRow::model ? 19 : 31, 120, 9);
+#else
     oled::draw_text(frame, 6, 30, "PRESET");
     const auto name = voice::preset(state.active_preset()).name;
     oled::draw_text(frame, 111 - oled::text_width(name), 30, name);
     right(frame, 30, ">");
     oled::invert_rect(frame, 4, 29, 120, 9);
+#endif
     oled::invert_rect(frame, 4, 50, 120, 1);
     centered(frame, 55, "HOLD TO GO BACK");
 }
@@ -115,6 +123,12 @@ oled::Frame oled::menu_frame(const menu::Menu& state, std::size_t ready, bool pl
         invert_rect(frame, 4, state.metronome_row() == menu::MetronomeRow::enabled ? 19 : 31, 120, 9);
         invert_rect(frame, 4, 50, 120, 1); centered(frame, 55, "HOLD TO GO BACK"); return frame;
     }
+    if (state.screen() == menu::Screen::model) {
+        draw_text(frame, 5, 2, "ENGINE");
+        centered(frame, 28, voice::engine_name(state.candidate_engine()));
+        centered(frame, 56, "PRESS TO SELECT");
+        return frame;
+    }
     if (state.screen() == menu::Screen::preset) {
         draw_preset(frame, state);
         return frame;
@@ -148,7 +162,9 @@ oled::Frame oled::menu_frame(const menu::Menu& state, std::size_t ready, bool pl
     }
     constexpr std::array<std::string_view, 4> labels{"VOICE", "TOPIC", "DIRECTION", "CLOCK"};
     char clock_value[16]; std::snprintf(clock_value, sizeof(clock_value), "%d %s", state.bpm(), state.external() ? "EXT*" : "INT");
-    const std::array<std::string_view, 4> values{voice::preset(state.active_preset()).name,
+    const std::array<std::string_view, 4> values{state.active_engine() == voice::Engine::cmu
+                                                     ? voice::engine_name(state.active_engine())
+                                                     : voice::preset(state.active_preset()).name,
                                                  topics::name(state.active_topic()), "MEMORY", clock_value};
     for (std::size_t row = 0; row < labels.size(); ++row) {
         const auto y = 15 + 9 * row;

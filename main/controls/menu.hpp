@@ -9,7 +9,8 @@
 namespace menu {
 
 enum class Row { voice, topic, direction, clock };
-enum class Screen { main, voice, preset, topic, clock, bpm, source, sync, metronome, volume };
+enum class Screen { main, voice, preset, model, topic, clock, bpm, source, sync, metronome, volume };
+enum class VoiceRow { model, preset };
 enum class ClockRow { source, bpm, sync, length, metronome };
 enum class MetronomeRow { enabled, volume };
 
@@ -28,7 +29,7 @@ public:
             return click();
         case panel::Event::encoder_held:
             switch (screen_) {
-            case Screen::preset: screen_ = Screen::voice; break;
+            case Screen::preset: case Screen::model: screen_ = Screen::voice; break;
             case Screen::bpm: case Screen::source: case Screen::sync: case Screen::metronome: screen_ = Screen::clock; break;
             case Screen::volume: screen_ = Screen::metronome; break;
             default: screen_ = Screen::main; break;
@@ -44,6 +45,9 @@ public:
     Screen screen() const { return screen_; }
     topics::Topic active_topic() const { return active_topic_; }
     topics::Topic candidate_topic() const { return candidate_topic_; }
+    voice::Engine active_engine() const { return active_engine_; }
+    voice::Engine candidate_engine() const { return candidate_engine_; }
+    VoiceRow voice_row() const { return voice_row_; }
     voice::PresetId active_preset() const { return active_preset_; }
     voice::PresetId candidate_preset() const { return candidate_preset_; }
 
@@ -85,7 +89,14 @@ private:
             metronome_row_ = static_cast<MetronomeRow>(std::clamp(static_cast<int>(metronome_row_) + step, 0, 1));
             break;
         case Screen::volume: volume_ = std::clamp(volume_ + step * 5, 0, 100); break;
-        case Screen::voice: break;
+        case Screen::model:
+            candidate_engine_ = candidate_engine_ == voice::Engine::pico ? voice::Engine::cmu : voice::Engine::pico;
+            break;
+        case Screen::voice:
+#ifdef VOX_CMU
+            voice_row_ = static_cast<VoiceRow>(std::clamp(static_cast<int>(voice_row_) + step, 0, 1));
+#endif
+            break;
         }
     }
 
@@ -115,9 +126,23 @@ private:
             return false;
         case Screen::volume: screen_ = Screen::metronome; return false;
         case Screen::voice:
+#ifdef VOX_CMU
+            if (voice_row_ == VoiceRow::model) {
+                candidate_engine_ = active_engine_;
+                screen_ = Screen::model;
+                return false;
+            }
+            if (active_engine_ == voice::Engine::cmu) return false;
+#endif
             candidate_preset_ = active_preset_;
             screen_ = Screen::preset;
             return false;
+        case Screen::model: {
+            screen_ = Screen::voice;
+            const bool changed = active_engine_ != candidate_engine_;
+            active_engine_ = candidate_engine_;
+            return changed;
+        }
         case Screen::preset: {
             screen_ = Screen::voice;
             const bool changed = active_preset_ != candidate_preset_;
@@ -145,6 +170,9 @@ private:
     Screen screen_ = Screen::main;
     topics::Topic active_topic_ = topics::Topic::water;
     topics::Topic candidate_topic_ = topics::Topic::water;
+    VoiceRow voice_row_ = VoiceRow::preset;
+    voice::Engine active_engine_ = voice::Engine::pico;
+    voice::Engine candidate_engine_ = voice::Engine::pico;
     voice::PresetId active_preset_ = voice::kDefaultPreset;
     voice::PresetId candidate_preset_ = voice::kDefaultPreset;
 };
