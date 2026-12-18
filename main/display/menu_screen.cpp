@@ -94,17 +94,15 @@ oled::Frame oled::menu_frame(const menu::Menu& state, std::size_t ready, bool pl
         const auto cursor = topics::index(state.candidate_topic());
         const auto page = cursor / topics::kPerPage;
         draw_text(frame, 5, 2, "TOPIC");
-        right(frame, 2, page == 0 ? "1/2" : "2/2");
-        for (std::size_t cell = 0; cell < topics::kPerPage; ++cell) {
+        const auto first = page * topics::kPerPage;
+        const auto count = std::min(topics::kPerPage, topics::kNames.size() - first);
+        for (std::size_t cell = 0; cell < count; ++cell) {
             const auto x = cell % 2 == 0 ? 4 : 67;
             const auto y = 16 + 10 * (cell / 2);
-            draw_text(frame, x + 3, y, topics::kNames[page * topics::kPerPage + cell]);
+            draw_text(frame, x + 3, y, topics::kNames[first + cell]);
             if (cell == cursor % topics::kPerPage) {
                 invert_rect(frame, x, y - 1, 57, 9);
             }
-        }
-        for (std::size_t indicator = 0; indicator < 2; ++indicator) {
-            invert_rect(frame, 55 + 11 * indicator, 59, 7, indicator == page ? 2 : 1);
         }
         return frame;
     }

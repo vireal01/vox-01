@@ -35,7 +35,7 @@ Eurorack jacks must remain disconnected.
 
 ```mermaid
 flowchart TD
-    G["Topic phrases: built-in or local TinyStories"] --> T["PicoTTS: offline speech synthesis"]
+    G["Procedural topic packs"] --> T["Offline speech synthesis"]
     T --> Q["Prepared phrase FIFO: text + PCM in PSRAM"]
     Q --> O["SH1106 OLED: menu and readiness"]
     Q --> P["Playback"]
@@ -49,8 +49,7 @@ flowchart TD
 ```
 
 **Working prototype:** ESP32-S3 (N16R8), SH1106 OLED, PCM5102A line playback,
-offline PicoTTS, a two-entry prepared-phrase FIFO and an optional TinyStories
-text-generation experiment. The soldered MVP1 panel adds Trigger, Repeat,
+offline PicoTTS, a two-entry prepared-phrase FIFO and procedural text generation. The soldered MVP1 panel adds Trigger, Repeat,
 Voice, an EC11 encoder, and Speed, Chaos and Tone potentiometers. The OLED shows
 topic selection and phrase readiness. The controls and ADC readings also
 appear in the USB log. Conditioned Eurorack I/O, vocoder processing and
@@ -152,8 +151,7 @@ python scripts/fetch_wav.py --wait /dev/cu.YOUR_BOARD_PORT phrase.wav
 
 Use the DAC jack with your line input. Rotate the EC11 to move between
 Voice, Topic and Direction. With Topic highlighted, tap the encoder to
-open the topic grid. Turn through the 16 topics in row order, from Water
-to Void. Passing the middle switches pages in either direction. Tap to
+open the topic grid. Turn to select Cyberpunk, AI, Glitch or Space. Tap to
 confirm or hold for one second to cancel. Direction displays Memory.
 
 The Voice button cycles the renderer in this order: **Pico → Formant →
@@ -163,37 +161,13 @@ firmware. Its Pitch/Rate/Gain and the Formant/PSOLA controls are shown on the
 OLED when a pot moves. See the [Pico mapping](sample/README.md#controls) and
 [Formant/PSOLA mapping](docs/FORMANT-CONTROLS.md).
 
-## Try offline text generation
+## Edit procedural text packs
 
-The optional ESP32-S3 build runs TinyStories 260K locally. Each phrase
-starts with a prompt for the selected topic. The regular build uses three
-short English lines per topic. Those lines also serve as a fallback in
-the TinyStories build. The serial log reports each prepared phrase and the
-model's setup time, inference time, throughput and free heap.
-
-From the activated ESP-IDF environment, download the pinned assets into the
-ignored build directory. CMake verifies both hashes when configured.
-
-```sh
-mkdir -p build/llm-assets
-MODEL_URL=https://huggingface.co/karpathy/tinyllamas/resolve/0bd21da7698eaf29a0d7de3992de8a46ef624add/stories260K
-curl -fL "$MODEL_URL/stories260K.bin" -o build/llm-assets/stories260K.bin
-curl -fL "$MODEL_URL/tok512.bin" -o build/llm-assets/tok512.bin
-idf.py -B build/llm -D VOX_LLM_ASSETS="$PWD/build/llm-assets" build
-idf.py -B build/llm -p /dev/cu.YOUR_BOARD_PORT flash monitor
-```
-
-The optional host test uses those same files. The regular build uses the
-built-in phrases. If reusing a CMake build directory configured for the
-experiment, set `-D VOX_LLM_ASSETS=` to clear the cached setting.
-
-```sh
-mkdir -p build/host
-c++ -std=c++20 -O3 -Wall -Wextra -Werror -I main \
-  tests/tinystories_test.cpp main/text/tinystories.cpp main/text/text_generator.cpp \
-  -o build/host/tinystories_test
-build/host/tinystories_test build/llm-assets/stories260K.bin build/llm-assets/tok512.bin
-```
+The firmware generates short English phrases locally from four topic packs.
+Cyberpunk is the default. The producer selects a bank line or fills a grammar
+template before synthesizing PCM. Repeat replays the last selected phrase.
+Edit the JSON under `assets/text/` and rebuild. The build validates the packs
+and compiles them to C++ tables in its build directory.
 
 ## Run the bring-up checks
 

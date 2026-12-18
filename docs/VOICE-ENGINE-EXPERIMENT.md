@@ -179,7 +179,7 @@ Generated audio is local and not a versioned project asset.
 ## TinyTTSTools PSOLA/Formant firmware profile
 
 With the pinned TinyTTSTools checkout in `TOOLS`, PicoTTS checkout in
-`PICO_CHECKOUT`, and optional TinyStories assets in `LLM_ASSETS`, build the
+`PICO_CHECKOUT`, build the
 three-mode Pico/Formant/PSOLA firmware with the default 3 MiB application
 partition:
 
@@ -187,13 +187,10 @@ partition:
 IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B build/ttstools \
   -D "SDKCONFIG=$PWD/build/ttstools/sdkconfig" \
   -D COMPONENTS=main -D "EXTRA_COMPONENT_DIRS=$PICO_CHECKOUT" \
-  -D "VOX_TTS_TOOLS_DIR=$TOOLS" -D "VOX_LLM_ASSETS=$LLM_ASSETS" build
+  -D "VOX_TTS_TOOLS_DIR=$TOOLS" build
 ```
 
-Omit `VOX_LLM_ASSETS` when building with the built-in text phrases. This
-profile does not include CMU or the separate TinyTTS neural voice. The tested
-TinyStories image is nearly full in the 3 MiB partition; its size and remaining
-space are recorded in [PLAN.md](PLAN.md#streaming-phoneme-experiment--firmware-integration-device-verification-pending).
+This profile includes Pico, Formant and PSOLA.
 
 ## CMU SLT firmware experiment
 
@@ -215,7 +212,7 @@ To reproduce, obtain CMU ARCTIC SLT `0.95` from the
 extract it outside the repository and retain its `COPYING` notice. The code
 and dictionary checkout must be TinyTTSTools at the revision above. The
 following assumes ESP-IDF and its dependencies are already active and
-`CORPUS`, `TOOLS`, `PICO`, and optionally `LLM_ASSETS` point to local assets:
+`CORPUS`, `TOOLS`, `PICO` point to local assets:
 
 ```sh
 python3 scripts/build_cmu_bank.py "$CORPUS" build/cmu-assets/slt.bin
@@ -223,12 +220,10 @@ IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B build/cmu \
   -D "SDKCONFIG=$PWD/build/cmu/sdkconfig" \
   -D "SDKCONFIG_DEFAULTS=$PWD/sdkconfig.defaults;$PWD/main/experiments/sdkconfig.cmu" \
   -D COMPONENTS=main -D "EXTRA_COMPONENT_DIRS=$PICO" \
-  -D "VOX_TTS_TOOLS_DIR=$TOOLS" -D "VOX_CMU_BANK=$PWD/build/cmu-assets/slt.bin" \
-  -D "VOX_LLM_ASSETS=$LLM_ASSETS" build
+  -D "VOX_TTS_TOOLS_DIR=$TOOLS" -D "VOX_CMU_BANK=$PWD/build/cmu-assets/slt.bin" build
 ```
 
-Omit `VOX_LLM_ASSETS` for the text-stub build. The generated bank and model
-weights remain untracked. The experimental partition table reserves a 12 MiB
+The generated bank remains untracked. The experimental partition table reserves a 12 MiB
 application partition; flashing it overwrites the existing partition table
 and application. Back up the entire flash before changing partition layouts.
 

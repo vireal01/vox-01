@@ -191,8 +191,8 @@ private:
     bool metronome_enabled_ = false;
     Row row_ = Row::topic;
     Screen screen_ = Screen::main;
-    topics::Topic active_topic_ = topics::Topic::water;
-    topics::Topic candidate_topic_ = topics::Topic::water;
+    topics::Topic active_topic_ = topics::Topic::cyberpunk;
+    topics::Topic candidate_topic_ = topics::Topic::cyberpunk;
     VoiceRow voice_row_ = VoiceRow::preset;
     voice::Engine active_engine_ = voice::Engine::pico;
     voice::Engine candidate_engine_ = voice::Engine::pico;

@@ -1,0 +1,515 @@
+{
+  "schema_version": 1,
+  "id": "cyberpunk",
+  "label": "Cyber",
+  "lexicon": {
+    "adjective": [
+      {
+        "text": "neon",
+        "syllables_hint": 2
+      },
+      {
+        "text": "digital",
+        "syllables_hint": 3
+      },
+      {
+        "text": "electric",
+        "syllables_hint": 3
+      },
+      {
+        "text": "chrome",
+        "syllables_hint": 1
+      },
+      {
+        "text": "synthetic",
+        "syllables_hint": 3
+      },
+      {
+        "text": "wired",
+        "syllables_hint": 1
+      },
+      {
+        "text": "ultraviolet",
+        "syllables_hint": 5
+      },
+      {
+        "text": "encrypted",
+        "syllables_hint": 3
+      }
+    ],
+    "mass_noun": [
+      {
+        "text": "memory",
+        "syllables_hint": 3,
+        "tags": [
+          "data"
+        ]
+      },
+      {
+        "text": "static",
+        "syllables_hint": 2,
+        "tags": [
+          "data"
+        ]
+      },
+      {
+        "text": "chrome",
+        "syllables_hint": 1,
+        "tags": [
+          "concept"
+        ]
+      },
+      {
+        "text": "rain",
+        "syllables_hint": 1,
+        "tags": [
+          "concept"
+        ]
+      },
+      {
+        "text": "surveillance",
+        "syllables_hint": 3,
+        "tags": [
+          "concept"
+        ]
+      }
+    ],
+    "count_noun": [
+      {
+        "text": "signal",
+        "syllables_hint": 2,
+        "plural": "signals",
+        "plural_syllables_hint": 2,
+        "tags": [
+          "data"
+        ]
+      },
+      {
+        "text": "ghost",
+        "syllables_hint": 1,
+        "plural": "ghosts",
+        "plural_syllables_hint": 1,
+        "tags": [
+          "entity"
+        ]
+      },
+      {
+        "text": "circuit",
+        "syllables_hint": 2,
+        "plural": "circuits",
+        "plural_syllables_hint": 2,
+        "tags": [
+          "data"
+        ]
+      },
+      {
+        "text": "drone",
+        "syllables_hint": 1,
+        "plural": "drones",
+        "plural_syllables_hint": 1,
+        "tags": [
+          "entity"
+        ]
+      },
+      {
+        "text": "tower",
+        "syllables_hint": 2,
+        "plural": "towers",
+        "plural_syllables_hint": 2,
+        "tags": [
+          "place"
+        ]
+      },
+      {
+        "text": "implant",
+        "syllables_hint": 2,
+        "plural": "implants",
+        "plural_syllables_hint": 2,
+        "tags": [
+          "data"
+        ]
+      },
+      {
+        "text": "scanner",
+        "syllables_hint": 2,
+        "plural": "scanners",
+        "plural_syllables_hint": 2,
+        "tags": [
+          "entity"
+        ]
+      },
+      {
+        "text": "cable",
+        "syllables_hint": 2,
+        "plural": "cables",
+        "plural_syllables_hint": 2,
+        "tags": [
+          "data"
+        ]
+      },
+      {
+        "text": "district",
+        "syllables_hint": 2,
+        "plural": "districts",
+        "plural_syllables_hint": 2,
+        "tags": [
+          "place"
+        ]
+      }
+    ],
+    "verb": [
+      {
+        "text": "decode",
+        "syllables_hint": 2,
+        "accepts": [
+          "data"
+        ]
+      },
+      {
+        "text": "erase",
+        "syllables_hint": 2,
+        "accepts": [
+          "data"
+        ]
+      },
+      {
+        "text": "trace",
+        "syllables_hint": 1,
+        "accepts": [
+          "data",
+          "entity"
+        ]
+      },
+      {
+        "text": "reroute",
+        "syllables_hint": 2,
+        "accepts": [
+          "data"
+        ]
+      },
+      {
+        "text": "scan",
+        "syllables_hint": 1,
+        "accepts": [
+          "entity",
+          "place"
+        ]
+      }
+    ],
+    "status": [
+      {
+        "text": "offline",
+        "syllables_hint": 2
+      },
+      {
+        "text": "corrupted",
+        "syllables_hint": 3
+      },
+      {
+        "text": "awake",
+        "syllables_hint": 2
+      },
+      {
+        "text": "exposed",
+        "syllables_hint": 2
+      },
+      {
+        "text": "unstable",
+        "syllables_hint": 3
+      }
+    ],
+    "subject": [
+      {
+        "text": "system",
+        "syllables_hint": 2
+      },
+      {
+        "text": "city",
+        "syllables_hint": 2
+      },
+      {
+        "text": "network",
+        "syllables_hint": 2
+      },
+      {
+        "text": "implant",
+        "syllables_hint": 2
+      },
+      {
+        "text": "grid",
+        "syllables_hint": 1
+      }
+    ],
+    "action": [
+      {
+        "text": "dreams",
+        "syllables_hint": 1
+      },
+      {
+        "text": "pulses",
+        "syllables_hint": 2
+      },
+      {
+        "text": "flickers",
+        "syllables_hint": 2
+      },
+      {
+        "text": "listens",
+        "syllables_hint": 2
+      },
+      {
+        "text": "hums",
+        "syllables_hint": 1
+      }
+    ],
+    "place": [
+      {
+        "text": "alley",
+        "syllables_hint": 2
+      },
+      {
+        "text": "tower",
+        "syllables_hint": 2
+      },
+      {
+        "text": "arcade",
+        "syllables_hint": 2
+      },
+      {
+        "text": "tunnel",
+        "syllables_hint": 2
+      },
+      {
+        "text": "district",
+        "syllables_hint": 2
+      }
+    ]
+  },
+  "templates": [
+    {
+      "id": 1,
+      "slots": [
+        "adjective",
+        "plural_or_mass"
+      ],
+      "weight": 4
+    },
+    {
+      "id": 2,
+      "slots": [
+        "the",
+        "adjective",
+        "singular_or_mass"
+      ],
+      "weight": 1
+    },
+    {
+      "id": 3,
+      "slots": [
+        "verb",
+        "the",
+        "object"
+      ],
+      "weight": 4
+    },
+    {
+      "id": 4,
+      "slots": [
+        "singular_or_mass",
+        "status"
+      ],
+      "weight": 3
+    },
+    {
+      "id": 5,
+      "slots": [
+        "the",
+        "subject",
+        "action"
+      ],
+      "weight": 3
+    },
+    {
+      "id": 6,
+      "slots": [
+        "beyond",
+        "the",
+        "place"
+      ],
+      "weight": 2
+    },
+    {
+      "id": 7,
+      "slots": [
+        "inside",
+        "the",
+        "place"
+      ],
+      "weight": 2
+    },
+    {
+      "id": 8,
+      "slots": [
+        "where_is",
+        "the",
+        "subject"
+      ],
+      "weight": 1
+    }
+  ],
+  "bank": [
+    {
+      "text": "Neon ghosts.",
+      "syllables_hint": 2,
+      "weight": 1,
+      "fallback": true
+    },
+    {
+      "text": "Signal found.",
+      "syllables_hint": 3,
+      "weight": 1,
+      "fallback": true
+    },
+    {
+      "text": "Chrome rain.",
+      "syllables_hint": 2,
+      "weight": 1,
+      "fallback": true
+    },
+    {
+      "text": "Digital connection.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "Erase the signal.",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "The city listens.",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "The grid wants more.",
+      "syllables_hint": 4,
+      "weight": 1
+    },
+    {
+      "text": "Rain on the circuit.",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "Nothing leaves the arcade.",
+      "syllables_hint": 7,
+      "weight": 1
+    },
+    {
+      "text": "All towers glow red.",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "The street remembers.",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "Exit through the scanner.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "Wire the sky.",
+      "syllables_hint": 3,
+      "weight": 1
+    },
+    {
+      "text": "A pulse beneath chrome.",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "Trace the neon ghost.",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "Shadows cross the grid.",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "A drone above us.",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "The rain is wired.",
+      "syllables_hint": 4,
+      "weight": 1
+    },
+    {
+      "text": "Erase my footsteps.",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "Your signal burns.",
+      "syllables_hint": 4,
+      "weight": 1
+    },
+    {
+      "text": "The alley hums.",
+      "syllables_hint": 4,
+      "weight": 1
+    },
+    {
+      "text": "Dream in electric blue.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "A city made of noise.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "Follow the silent cable.",
+      "syllables_hint": 7,
+      "weight": 1
+    },
+    {
+      "text": "Every circuit listens.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "The implant knows.",
+      "syllables_hint": 4,
+      "weight": 1
+    },
+    {
+      "text": "Stay inside the glow.",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "Black glass remembers.",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "Under the scanner.",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "The network wears skin.",
+      "syllables_hint": 5,
+      "weight": 1
+    }
+  ]
+}

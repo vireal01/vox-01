@@ -1,0 +1,515 @@
+{
+  "schema_version": 1,
+  "id": "glitch",
+  "label": "Glitch",
+  "lexicon": {
+    "adjective": [
+      {
+        "text": "broken",
+        "syllables_hint": 2
+      },
+      {
+        "text": "missing",
+        "syllables_hint": 2
+      },
+      {
+        "text": "corrupt",
+        "syllables_hint": 2
+      },
+      {
+        "text": "unstable",
+        "syllables_hint": 3
+      },
+      {
+        "text": "frozen",
+        "syllables_hint": 2
+      },
+      {
+        "text": "phantom",
+        "syllables_hint": 2
+      },
+      {
+        "text": "discarded",
+        "syllables_hint": 3
+      },
+      {
+        "text": "partial",
+        "syllables_hint": 2
+      }
+    ],
+    "mass_noun": [
+      {
+        "text": "memory",
+        "syllables_hint": 3,
+        "tags": [
+          "data"
+        ]
+      },
+      {
+        "text": "noise",
+        "syllables_hint": 1,
+        "tags": [
+          "concept"
+        ]
+      },
+      {
+        "text": "data",
+        "syllables_hint": 2,
+        "tags": [
+          "data"
+        ]
+      },
+      {
+        "text": "feedback",
+        "syllables_hint": 2,
+        "tags": [
+          "concept"
+        ]
+      },
+      {
+        "text": "damage",
+        "syllables_hint": 2,
+        "tags": [
+          "concept"
+        ]
+      }
+    ],
+    "count_noun": [
+      {
+        "text": "frame",
+        "syllables_hint": 1,
+        "plural": "frames",
+        "plural_syllables_hint": 1,
+        "tags": [
+          "data"
+        ]
+      },
+      {
+        "text": "packet",
+        "syllables_hint": 2,
+        "plural": "packets",
+        "plural_syllables_hint": 2,
+        "tags": [
+          "data"
+        ]
+      },
+      {
+        "text": "buffer",
+        "syllables_hint": 2,
+        "plural": "buffers",
+        "plural_syllables_hint": 2,
+        "tags": [
+          "data"
+        ]
+      },
+      {
+        "text": "fault",
+        "syllables_hint": 1,
+        "plural": "faults",
+        "plural_syllables_hint": 1,
+        "tags": [
+          "concept"
+        ]
+      },
+      {
+        "text": "sample",
+        "syllables_hint": 2,
+        "plural": "samples",
+        "plural_syllables_hint": 2,
+        "tags": [
+          "data"
+        ]
+      },
+      {
+        "text": "pixel",
+        "syllables_hint": 2,
+        "plural": "pixels",
+        "plural_syllables_hint": 2,
+        "tags": [
+          "data"
+        ]
+      },
+      {
+        "text": "process",
+        "syllables_hint": 2,
+        "plural": "processes",
+        "plural_syllables_hint": 3,
+        "tags": [
+          "entity"
+        ]
+      },
+      {
+        "text": "socket",
+        "syllables_hint": 2,
+        "plural": "sockets",
+        "plural_syllables_hint": 2,
+        "tags": [
+          "place"
+        ]
+      },
+      {
+        "text": "loop",
+        "syllables_hint": 1,
+        "plural": "loops",
+        "plural_syllables_hint": 1,
+        "tags": [
+          "data"
+        ]
+      }
+    ],
+    "verb": [
+      {
+        "text": "drop",
+        "syllables_hint": 1,
+        "accepts": [
+          "data"
+        ]
+      },
+      {
+        "text": "resend",
+        "syllables_hint": 2,
+        "accepts": [
+          "data"
+        ]
+      },
+      {
+        "text": "purge",
+        "syllables_hint": 1,
+        "accepts": [
+          "data"
+        ]
+      },
+      {
+        "text": "reset",
+        "syllables_hint": 2,
+        "accepts": [
+          "entity",
+          "place"
+        ]
+      },
+      {
+        "text": "inspect",
+        "syllables_hint": 2,
+        "accepts": [
+          "data",
+          "concept"
+        ]
+      }
+    ],
+    "status": [
+      {
+        "text": "corrupted",
+        "syllables_hint": 3
+      },
+      {
+        "text": "missing",
+        "syllables_hint": 2
+      },
+      {
+        "text": "stalled",
+        "syllables_hint": 1
+      },
+      {
+        "text": "unreadable",
+        "syllables_hint": 4
+      },
+      {
+        "text": "unstable",
+        "syllables_hint": 3
+      }
+    ],
+    "subject": [
+      {
+        "text": "process",
+        "syllables_hint": 2
+      },
+      {
+        "text": "decoder",
+        "syllables_hint": 3
+      },
+      {
+        "text": "screen",
+        "syllables_hint": 1
+      },
+      {
+        "text": "buffer",
+        "syllables_hint": 2
+      },
+      {
+        "text": "system",
+        "syllables_hint": 2
+      }
+    ],
+    "action": [
+      {
+        "text": "stutters",
+        "syllables_hint": 2
+      },
+      {
+        "text": "freezes",
+        "syllables_hint": 2
+      },
+      {
+        "text": "restarts",
+        "syllables_hint": 2
+      },
+      {
+        "text": "flickers",
+        "syllables_hint": 2
+      },
+      {
+        "text": "hangs",
+        "syllables_hint": 1
+      }
+    ],
+    "place": [
+      {
+        "text": "buffer",
+        "syllables_hint": 2
+      },
+      {
+        "text": "cache",
+        "syllables_hint": 1
+      },
+      {
+        "text": "socket",
+        "syllables_hint": 2
+      },
+      {
+        "text": "loop",
+        "syllables_hint": 1
+      },
+      {
+        "text": "console",
+        "syllables_hint": 2
+      }
+    ]
+  },
+  "templates": [
+    {
+      "id": 1,
+      "slots": [
+        "adjective",
+        "plural_or_mass"
+      ],
+      "weight": 4
+    },
+    {
+      "id": 2,
+      "slots": [
+        "the",
+        "adjective",
+        "singular_or_mass"
+      ],
+      "weight": 1
+    },
+    {
+      "id": 3,
+      "slots": [
+        "verb",
+        "the",
+        "object"
+      ],
+      "weight": 4
+    },
+    {
+      "id": 4,
+      "slots": [
+        "singular_or_mass",
+        "status"
+      ],
+      "weight": 3
+    },
+    {
+      "id": 5,
+      "slots": [
+        "the",
+        "subject",
+        "action"
+      ],
+      "weight": 3
+    },
+    {
+      "id": 6,
+      "slots": [
+        "beyond",
+        "the",
+        "place"
+      ],
+      "weight": 2
+    },
+    {
+      "id": 7,
+      "slots": [
+        "inside",
+        "the",
+        "place"
+      ],
+      "weight": 2
+    },
+    {
+      "id": 8,
+      "slots": [
+        "where_is",
+        "the",
+        "subject"
+      ],
+      "weight": 1
+    }
+  ],
+  "bank": [
+    {
+      "text": "Frame lost.",
+      "syllables_hint": 2,
+      "weight": 1,
+      "fallback": true
+    },
+    {
+      "text": "Retry.",
+      "syllables_hint": 2,
+      "weight": 1,
+      "fallback": true
+    },
+    {
+      "text": "Buffer full.",
+      "syllables_hint": 3,
+      "weight": 1,
+      "fallback": true
+    },
+    {
+      "text": "Memory corrupted.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "Connection lost.",
+      "syllables_hint": 4,
+      "weight": 1
+    },
+    {
+      "text": "Drop the frame again.",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "Pixels fall apart.",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "The decoder stutters.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "Noise ate the sample.",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "Nothing in the cache.",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "A fault inside a fault.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "The screen forgot blue.",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "Your message turned to noise.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "Discard the broken packet.",
+      "syllables_hint": 7,
+      "weight": 1
+    },
+    {
+      "text": "The buffer fills with echoes.",
+      "syllables_hint": 7,
+      "weight": 1
+    },
+    {
+      "text": "Reset the stalled process.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "The same frame arrives twice.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "The loop skips a beat.",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "The console blinks first.",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "Send the packet back.",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "Every channel stalls.",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "The screen refuses sleep.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "The checksum came back wrong.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "Signal caught in feedback.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "The cursor disappears.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "Silence in the left channel.",
+      "syllables_hint": 7,
+      "weight": 1
+    },
+    {
+      "text": "Restore the missing sample.",
+      "syllables_hint": 7,
+      "weight": 1
+    },
+    {
+      "text": "Noise between the words.",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "The last pixel flickers.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "A frame without a picture.",
+      "syllables_hint": 7,
+      "weight": 1
+    }
+  ]
+}

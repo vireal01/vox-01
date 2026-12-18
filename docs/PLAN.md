@@ -69,16 +69,16 @@ have separate module APIs within the existing ESP-IDF component.
 
 **Listening check** — The full phrase in the original WAV still needs
 listening confirmation. See the latest device evidence in the
-[standalone text experiment](#standalone-text-llm-experiment--active).
+[standalone text experiment](#standalone-text-llm-experiment--archived).
 
-## Standalone text LLM experiment — active
+## Standalone text LLM experiment — archived
 
 **Approved scope** — Run a small text model offline on the ESP32-S3 and
 measure memory and speed. Use the existing OLED, PicoTTS and serial WAV
 path to try the generated phrase. This is the text-generation slice of
 M5. Controls for topic and direction, DSP and playback are deferred.
-See [implementation details](ARCHITECTURE.md#optional-on-device-text-generation)
-and [build and test commands](../README.md#try-offline-text-generation).
+See the historical [implementation details](https://github.com/vireal01/vox-01/blob/f318002/docs/ARCHITECTURE.md#optional-on-device-text-generation)
+and [build and test commands](https://github.com/vireal01/vox-01/blob/f318002/README.md#try-offline-text-generation).
 
 **Acceptance** — Boot and short BOOT presses generate bounded, distinct
 English text on the board. A long BOOT press renders the previewed text
@@ -90,7 +90,7 @@ experiment.
 **Host** — `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v`
 passed eight tests. The BOOT and WAV header C++20 tests passed with the
 SDK include path recorded above. The TinyStories host test from the
-[README](../README.md#try-offline-text-generation) passed with the same
+[README](https://github.com/vireal01/vox-01/blob/f318002/README.md#try-offline-text-generation) passed with the same
 include path and found 31 distinct phrases across 32 seeds. A local
 comparison of 5,120 prompt and continuation logits against the pinned llama2.c
 reference gave a maximum absolute error of 0.0000153.
@@ -184,6 +184,32 @@ WAV remains available after the OLED advances.
 the saved WAV. Evaluate story continuity over several sessions. The
 recorded pass demonstrates history reuse and eviction, with some
 awkward grammar remaining in model output.
+
+## Procedural text generation — local verification
+
+The owner approved procedural text for MVP1 production. The standalone
+TinyStories experiment is archived with its original evidence. The
+[architecture](ARCHITECTURE.md#procedural-text-generation) describes the
+text contract, and the [README](../README.md#edit-procedural-text-packs)
+describes content authoring.
+
+**Host** — Python unittest discovery passed all 12 available tests
+(the character artwork test class requires external artwork assets).
+C++20 host tests passed for the procedural generator (1,000 phrases per
+pack), topic selection, preset/FIFO behavior, CMU visibility and the
+standalone TinyStories model. Compiling the same JSON twice produced
+identical tables.
+
+**Target** — ESP-IDF v5.5.1 built the Pico/Formant/PSOLA profile with
+`IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B build/local build`
+using a clean profile with the pinned PicoTTS and TinyTTSTools checkouts.
+The image map contains no TinyStories inference or embedded checkpoint
+and tokenizer names.
+
+**Next action** — Verify the OLED labels, topic changes, Trigger/Repeat and
+engine playback on ESP32-S3. Measure generator p95 latency and peak heap/PSRAM
+and listen to the packs on Pico, Formant and PSOLA. The owner will run device
+checks.
 
 ## PCM5102A local speech playback — verified
 
@@ -380,7 +406,7 @@ Trigger and Repeat use the new selection. The OLED shows the ready count.
 **Host** — The four existing control, ADC and WAV header tests passed
 using the C++20 commands above. All eight WAV receiver tests passed with
 `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v`.
-The [TinyStories host test](../README.md#try-offline-text-generation)
+The [TinyStories host test](https://github.com/vireal01/vox-01/blob/f318002/README.md#try-offline-text-generation)
 passed with the pinned assets, including a prompt for each topic.
 The menu, hold, and FIFO revision checks passed with sanitizers using
 the same macOS SDK include path.
@@ -416,7 +442,7 @@ the opt-in firmware. See the [samples and methods](../sample/README.md).
 `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p 'test_*.py'`.
 The WAV header, BOOT, potentiometer and panel tests passed with the
 C++20 compile and run commands above. The TinyStories test passed with
-the [pinned assets and host command](../README.md#try-offline-text-generation)
+the [pinned assets and host command](https://github.com/vireal01/vox-01/blob/f318002/README.md#try-offline-text-generation)
 using the macOS SDK C++ headers. The Topic Selection host test passed
 from the isolated `feature/mvp1-topic-selection` snapshot.
 

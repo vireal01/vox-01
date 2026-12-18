@@ -14,7 +14,7 @@ under `main/` runs the application and its FreeRTOS workers.
 | [`main/board/`](../main/board) | Board pin assignments and OLED bus settings. |
 | [`main/controls/`](../main/controls) | BOOT debounce and press duration, panel button debounce, EC11 quadrature decoding and menu navigation. |
 | [`main/display/`](../main/display) | SH1106 I²C driver, bitmap font and menu rendering. |
-| [`main/text/`](../main/text) | Built-in phrases and optional TinyStories inference. |
+| [`main/text/`](../main/text) | Procedural topic packs and bounded English phrase generation. |
 | [`main/audio/`](../main/audio) | PicoTTS synthesis, optional CMU SLT and TinyTTSTools PSOLA/Formant engines, prepared phrase FIFO and PCM5102A I²S playback. |
 | [`main/transport/`](../main/transport) | WAV formatting and debug export over the configured serial console. |
 
@@ -151,30 +151,19 @@ separate calibrated limits and endpoint dead zones. It logs raw, mV and
 normalized readings. A saturated ADC channel holds its last valid position
 and logs a warning while the other channels continue to update.
 
-### Optional on-device text generation
+### Procedural text generation
 
-[The TinyStories generator](../main/text/tinystories.cpp) runs the pinned
-`stories260K` FP32 checkpoint with its 512-entry vocabulary and 128-token
-context. For the topic bank, each new phrase starts from an English prompt
-for the selected topic and fits in 60 bytes. The base build uses three
-built-in lines per topic. A failed TinyStories turn uses those same lines.
-The model's original story continuation API is exercised by the host test.
+The [procedural generator](../main/text/procedural.cpp) reads compiled topic
+tables from flash. It combines authored phrases and constrained templates,
+bounds the result to 60 ASCII bytes plus the terminator, and tracks recent
+phrases to limit immediate repetition. The producer uses the Mixed mode.
+The [TinyStories experiment](../main/text/tinystories.cpp) remains available
+as standalone source under its [MIT license](../main/text/llama2c-LICENSE).
 
 A single FreeRTOS producer generates text and synthesizes speech before
 publishing each pair. The bank requests two entries at boot and on topic
 changes, and one replacement each time the app consumes an entry. On
 dual-core ESP32-S3 the producer runs on the other core from the app task.
-
-The optional build embeds the checkpoint and tokenizer in application
-flash. Each generation copies the weights to aligned PSRAM and allocates
-the inference workspace there. Both allocations are released after each
-generation. The inference task yields between tokens. The serial
-measurements include these yields and prompt processing. The flash layout and WAV transport use the existing design.
-
-The [TinyStories model card](https://huggingface.co/karpathy/tinyllamas)
-lists MIT for the checkpoint. The inference implementation adapts the
-[llama2.c reference](https://github.com/karpathy/llama2.c/tree/350e04fe35433e6d2941dce5a1f53308f87058eb)
-under the included [MIT license](../main/text/llama2c-LICENSE).
 
 ## Hardware baseline
 

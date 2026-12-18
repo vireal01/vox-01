@@ -1,0 +1,515 @@
+{
+  "schema_version": 1,
+  "id": "space",
+  "label": "Space",
+  "lexicon": {
+    "adjective": [
+      {
+        "text": "distant",
+        "syllables_hint": 2
+      },
+      {
+        "text": "lunar",
+        "syllables_hint": 2
+      },
+      {
+        "text": "orbital",
+        "syllables_hint": 3
+      },
+      {
+        "text": "stellar",
+        "syllables_hint": 2
+      },
+      {
+        "text": "silent",
+        "syllables_hint": 2
+      },
+      {
+        "text": "polar",
+        "syllables_hint": 2
+      },
+      {
+        "text": "ancient",
+        "syllables_hint": 2
+      },
+      {
+        "text": "drifting",
+        "syllables_hint": 2
+      }
+    ],
+    "mass_noun": [
+      {
+        "text": "dust",
+        "syllables_hint": 1,
+        "tags": [
+          "concept"
+        ]
+      },
+      {
+        "text": "radiation",
+        "syllables_hint": 4,
+        "tags": [
+          "concept"
+        ]
+      },
+      {
+        "text": "ice",
+        "syllables_hint": 1,
+        "tags": [
+          "concept"
+        ]
+      },
+      {
+        "text": "telemetry",
+        "syllables_hint": 4,
+        "tags": [
+          "data"
+        ]
+      },
+      {
+        "text": "debris",
+        "syllables_hint": 2,
+        "tags": [
+          "concept"
+        ]
+      }
+    ],
+    "count_noun": [
+      {
+        "text": "signal",
+        "syllables_hint": 2,
+        "plural": "signals",
+        "plural_syllables_hint": 2,
+        "tags": [
+          "data"
+        ]
+      },
+      {
+        "text": "beacon",
+        "syllables_hint": 2,
+        "plural": "beacons",
+        "plural_syllables_hint": 2,
+        "tags": [
+          "entity"
+        ]
+      },
+      {
+        "text": "station",
+        "syllables_hint": 2,
+        "plural": "stations",
+        "plural_syllables_hint": 2,
+        "tags": [
+          "place"
+        ]
+      },
+      {
+        "text": "comet",
+        "syllables_hint": 2,
+        "plural": "comets",
+        "plural_syllables_hint": 2,
+        "tags": [
+          "entity"
+        ]
+      },
+      {
+        "text": "orbit",
+        "syllables_hint": 2,
+        "plural": "orbits",
+        "plural_syllables_hint": 2,
+        "tags": [
+          "place"
+        ]
+      },
+      {
+        "text": "moon",
+        "syllables_hint": 1,
+        "plural": "moons",
+        "plural_syllables_hint": 1,
+        "tags": [
+          "place"
+        ]
+      },
+      {
+        "text": "probe",
+        "syllables_hint": 1,
+        "plural": "probes",
+        "plural_syllables_hint": 1,
+        "tags": [
+          "entity"
+        ]
+      },
+      {
+        "text": "capsule",
+        "syllables_hint": 2,
+        "plural": "capsules",
+        "plural_syllables_hint": 2,
+        "tags": [
+          "entity"
+        ]
+      },
+      {
+        "text": "message",
+        "syllables_hint": 2,
+        "plural": "messages",
+        "plural_syllables_hint": 3,
+        "tags": [
+          "data"
+        ]
+      }
+    ],
+    "verb": [
+      {
+        "text": "track",
+        "syllables_hint": 1,
+        "accepts": [
+          "entity"
+        ]
+      },
+      {
+        "text": "scan",
+        "syllables_hint": 1,
+        "accepts": [
+          "place",
+          "entity"
+        ]
+      },
+      {
+        "text": "decode",
+        "syllables_hint": 2,
+        "accepts": [
+          "data"
+        ]
+      },
+      {
+        "text": "relay",
+        "syllables_hint": 2,
+        "accepts": [
+          "data"
+        ]
+      },
+      {
+        "text": "locate",
+        "syllables_hint": 2,
+        "accepts": [
+          "place",
+          "entity"
+        ]
+      }
+    ],
+    "status": [
+      {
+        "text": "silent",
+        "syllables_hint": 2
+      },
+      {
+        "text": "eclipsed",
+        "syllables_hint": 2
+      },
+      {
+        "text": "distant",
+        "syllables_hint": 2
+      },
+      {
+        "text": "falling",
+        "syllables_hint": 2
+      },
+      {
+        "text": "drifting",
+        "syllables_hint": 2
+      }
+    ],
+    "subject": [
+      {
+        "text": "station",
+        "syllables_hint": 2
+      },
+      {
+        "text": "beacon",
+        "syllables_hint": 2
+      },
+      {
+        "text": "comet",
+        "syllables_hint": 2
+      },
+      {
+        "text": "capsule",
+        "syllables_hint": 2
+      },
+      {
+        "text": "probe",
+        "syllables_hint": 1
+      }
+    ],
+    "action": [
+      {
+        "text": "waits",
+        "syllables_hint": 1
+      },
+      {
+        "text": "drifts",
+        "syllables_hint": 1
+      },
+      {
+        "text": "spins",
+        "syllables_hint": 1
+      },
+      {
+        "text": "answers",
+        "syllables_hint": 2
+      },
+      {
+        "text": "falls",
+        "syllables_hint": 1
+      }
+    ],
+    "place": [
+      {
+        "text": "orbit",
+        "syllables_hint": 2
+      },
+      {
+        "text": "station",
+        "syllables_hint": 2
+      },
+      {
+        "text": "capsule",
+        "syllables_hint": 2
+      },
+      {
+        "text": "crater",
+        "syllables_hint": 2
+      },
+      {
+        "text": "void",
+        "syllables_hint": 1
+      }
+    ]
+  },
+  "templates": [
+    {
+      "id": 1,
+      "slots": [
+        "adjective",
+        "plural_or_mass"
+      ],
+      "weight": 4
+    },
+    {
+      "id": 2,
+      "slots": [
+        "the",
+        "adjective",
+        "singular_or_mass"
+      ],
+      "weight": 1
+    },
+    {
+      "id": 3,
+      "slots": [
+        "verb",
+        "the",
+        "object"
+      ],
+      "weight": 4
+    },
+    {
+      "id": 4,
+      "slots": [
+        "singular_or_mass",
+        "status"
+      ],
+      "weight": 3
+    },
+    {
+      "id": 5,
+      "slots": [
+        "the",
+        "subject",
+        "action"
+      ],
+      "weight": 3
+    },
+    {
+      "id": 6,
+      "slots": [
+        "beyond",
+        "the",
+        "place"
+      ],
+      "weight": 2
+    },
+    {
+      "id": 7,
+      "slots": [
+        "inside",
+        "the",
+        "place"
+      ],
+      "weight": 2
+    },
+    {
+      "id": 8,
+      "slots": [
+        "where_is",
+        "the",
+        "subject"
+      ],
+      "weight": 1
+    }
+  ],
+  "bank": [
+    {
+      "text": "Orbit lost.",
+      "syllables_hint": 3,
+      "weight": 1,
+      "fallback": true
+    },
+    {
+      "text": "Beacon silent.",
+      "syllables_hint": 4,
+      "weight": 1,
+      "fallback": true
+    },
+    {
+      "text": "Starfall.",
+      "syllables_hint": 2,
+      "weight": 1,
+      "fallback": true
+    },
+    {
+      "text": "Beyond the orbit.",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "Signal from the void.",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "The station drifts alone.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "A moon without a name.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "The beacon paints the dark.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "The last comet returns.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "Track the silent probe.",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "Dust inside the capsule.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "Where did the station go?",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "We hear the distant beacon.",
+      "syllables_hint": 7,
+      "weight": 1
+    },
+    {
+      "text": "The void holds our message.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "A shadow crosses orbit.",
+      "syllables_hint": 7,
+      "weight": 1
+    },
+    {
+      "text": "Ice on the antenna.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "Turn toward the sleeping moon.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "The crater keeps its secrets.",
+      "syllables_hint": 7,
+      "weight": 1
+    },
+    {
+      "text": "Nothing moves beyond us.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "A message from the capsule.",
+      "syllables_hint": 7,
+      "weight": 1
+    },
+    {
+      "text": "Your signal bends in orbit.",
+      "syllables_hint": 7,
+      "weight": 1
+    },
+    {
+      "text": "The comet fractures slowly.",
+      "syllables_hint": 7,
+      "weight": 1
+    },
+    {
+      "text": "Cold radiation sings.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "Return before the eclipse.",
+      "syllables_hint": 7,
+      "weight": 1
+    },
+    {
+      "text": "The probe sends one more pulse.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "Gold dust against the black.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "The station locks its doors.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "Three passes over ice.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "Follow the drifting capsule.",
+      "syllables_hint": 7,
+      "weight": 1
+    },
+    {
+      "text": "The moon falls out of view.",
+      "syllables_hint": 6,
+      "weight": 1
+    }
+  ]
+}

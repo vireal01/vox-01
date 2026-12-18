@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-#include "text/text_generator.hpp"
+#include "text/tinystories.hpp"
 
 namespace {
 
@@ -64,9 +64,7 @@ int main(int argc, char** argv)
     }
     assert(phrases.size() >= 4);
 
-    for (std::size_t index = 0; index < topics::kNames.size(); ++index) {
-        const auto topic = static_cast<topics::Topic>(index);
-        const auto opening = text_generator::topic_opening(topic);
+    for (const std::string_view opening : {"The water flowed", "Time passed", "The void seemed"}) {
         tinystories::Story topical;
         const auto generated = model->generate(topical, 2026, nullptr, opening);
         check_result(generated);

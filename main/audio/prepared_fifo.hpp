@@ -7,7 +7,7 @@
 #include <utility>
 
 #include "pcm_audio.hpp"
-#include "text/tinystories.hpp"
+#include "text/phrase.hpp"
 #include "text/topic.hpp"
 #include "voice_presets.hpp"
 #include "viseme.hpp"
@@ -15,7 +15,7 @@
 namespace phrase_bank {
 
 struct Selection {
-    topics::Topic topic = topics::Topic::water;
+    topics::Topic topic = topics::Topic::cyberpunk;
     voice::PresetId preset = voice::kDefaultPreset;
     std::uint32_t revision = 0;
     std::uint32_t topic_revision = 0;
@@ -26,7 +26,7 @@ struct Selection {
 };
 
 struct PreparedPhrase {
-    tinystories::Phrase text{};
+    text_generator::Phrase text{};
     PcmAudio audio{};
     std::uint32_t id = 0;
     Selection selection{};
@@ -36,8 +36,8 @@ struct PreparedPhrase {
 };
 
 struct PendingText {
-    tinystories::Phrase text{};
-    tinystories::Phrase fallback{};  // Optional backup for a fresh render.
+    text_generator::Phrase text{};
+    text_generator::Phrase fallback{};  // Optional backup for a fresh render.
 };
 
 // The caller serializes access and owns each PCM entry until publication succeeds.
@@ -87,14 +87,14 @@ public:
         return true;
     }
 
-    bool offer_text(Selection request, const tinystories::Phrase& text,
-                    const tinystories::Phrase& fallback = {})
+    bool offer_text(Selection request, const text_generator::Phrase& text,
+                    const text_generator::Phrase& fallback = {})
     {
         if (request.topic_revision != selection_.topic_revision ||
             size_ + pending_count_ == kCapacity || !text.front()) {
             return false;
         }
-        pending_[pending_count_++] = {text, request == selection_ ? fallback : tinystories::Phrase{}};
+        pending_[pending_count_++] = {text, request == selection_ ? fallback : text_generator::Phrase{}};
         return true;
     }
 

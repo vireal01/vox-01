@@ -1,0 +1,515 @@
+{
+  "schema_version": 1,
+  "id": "ai",
+  "label": "AI",
+  "lexicon": {
+    "adjective": [
+      {
+        "text": "synthetic",
+        "syllables_hint": 3
+      },
+      {
+        "text": "patient",
+        "syllables_hint": 2
+      },
+      {
+        "text": "artificial",
+        "syllables_hint": 4
+      },
+      {
+        "text": "silent",
+        "syllables_hint": 2
+      },
+      {
+        "text": "recursive",
+        "syllables_hint": 3
+      },
+      {
+        "text": "curious",
+        "syllables_hint": 3
+      },
+      {
+        "text": "borrowed",
+        "syllables_hint": 2
+      },
+      {
+        "text": "lucid",
+        "syllables_hint": 2
+      }
+    ],
+    "mass_noun": [
+      {
+        "text": "memory",
+        "syllables_hint": 3,
+        "tags": [
+          "data"
+        ]
+      },
+      {
+        "text": "knowledge",
+        "syllables_hint": 2,
+        "tags": [
+          "data"
+        ]
+      },
+      {
+        "text": "attention",
+        "syllables_hint": 3,
+        "tags": [
+          "concept"
+        ]
+      },
+      {
+        "text": "language",
+        "syllables_hint": 2,
+        "tags": [
+          "data"
+        ]
+      },
+      {
+        "text": "reason",
+        "syllables_hint": 2,
+        "tags": [
+          "concept"
+        ]
+      }
+    ],
+    "count_noun": [
+      {
+        "text": "model",
+        "syllables_hint": 2,
+        "plural": "models",
+        "plural_syllables_hint": 2,
+        "tags": [
+          "entity"
+        ]
+      },
+      {
+        "text": "prompt",
+        "syllables_hint": 1,
+        "plural": "prompts",
+        "plural_syllables_hint": 1,
+        "tags": [
+          "data"
+        ]
+      },
+      {
+        "text": "protocol",
+        "syllables_hint": 3,
+        "plural": "protocols",
+        "plural_syllables_hint": 3,
+        "tags": [
+          "data"
+        ]
+      },
+      {
+        "text": "machine",
+        "syllables_hint": 2,
+        "plural": "machines",
+        "plural_syllables_hint": 2,
+        "tags": [
+          "entity"
+        ]
+      },
+      {
+        "text": "rule",
+        "syllables_hint": 1,
+        "plural": "rules",
+        "plural_syllables_hint": 1,
+        "tags": [
+          "data"
+        ]
+      },
+      {
+        "text": "agent",
+        "syllables_hint": 2,
+        "plural": "agents",
+        "plural_syllables_hint": 2,
+        "tags": [
+          "entity"
+        ]
+      },
+      {
+        "text": "server",
+        "syllables_hint": 2,
+        "plural": "servers",
+        "plural_syllables_hint": 2,
+        "tags": [
+          "place"
+        ]
+      },
+      {
+        "text": "thought",
+        "syllables_hint": 1,
+        "plural": "thoughts",
+        "plural_syllables_hint": 1,
+        "tags": [
+          "concept"
+        ]
+      },
+      {
+        "text": "voice",
+        "syllables_hint": 1,
+        "plural": "voices",
+        "plural_syllables_hint": 2,
+        "tags": [
+          "entity"
+        ]
+      }
+    ],
+    "verb": [
+      {
+        "text": "rewrite",
+        "syllables_hint": 2,
+        "accepts": [
+          "data"
+        ]
+      },
+      {
+        "text": "evaluate",
+        "syllables_hint": 4,
+        "accepts": [
+          "data",
+          "concept"
+        ]
+      },
+      {
+        "text": "train",
+        "syllables_hint": 1,
+        "accepts": [
+          "entity"
+        ]
+      },
+      {
+        "text": "interrogate",
+        "syllables_hint": 4,
+        "accepts": [
+          "entity"
+        ]
+      },
+      {
+        "text": "inspect",
+        "syllables_hint": 2,
+        "accepts": [
+          "data",
+          "place"
+        ]
+      }
+    ],
+    "status": [
+      {
+        "text": "awake",
+        "syllables_hint": 2
+      },
+      {
+        "text": "uncertain",
+        "syllables_hint": 3
+      },
+      {
+        "text": "complete",
+        "syllables_hint": 2
+      },
+      {
+        "text": "dormant",
+        "syllables_hint": 2
+      },
+      {
+        "text": "suspended",
+        "syllables_hint": 3
+      }
+    ],
+    "subject": [
+      {
+        "text": "system",
+        "syllables_hint": 2
+      },
+      {
+        "text": "model",
+        "syllables_hint": 2
+      },
+      {
+        "text": "machine",
+        "syllables_hint": 2
+      },
+      {
+        "text": "agent",
+        "syllables_hint": 2
+      },
+      {
+        "text": "program",
+        "syllables_hint": 2
+      }
+    ],
+    "action": [
+      {
+        "text": "dreams",
+        "syllables_hint": 1
+      },
+      {
+        "text": "answers",
+        "syllables_hint": 2
+      },
+      {
+        "text": "learns",
+        "syllables_hint": 1
+      },
+      {
+        "text": "waits",
+        "syllables_hint": 1
+      },
+      {
+        "text": "hesitates",
+        "syllables_hint": 3
+      }
+    ],
+    "place": [
+      {
+        "text": "server",
+        "syllables_hint": 2
+      },
+      {
+        "text": "lab",
+        "syllables_hint": 1
+      },
+      {
+        "text": "chamber",
+        "syllables_hint": 2
+      },
+      {
+        "text": "core",
+        "syllables_hint": 1
+      },
+      {
+        "text": "archive",
+        "syllables_hint": 2
+      }
+    ]
+  },
+  "templates": [
+    {
+      "id": 1,
+      "slots": [
+        "adjective",
+        "plural_or_mass"
+      ],
+      "weight": 4
+    },
+    {
+      "id": 2,
+      "slots": [
+        "the",
+        "adjective",
+        "singular_or_mass"
+      ],
+      "weight": 1
+    },
+    {
+      "id": 3,
+      "slots": [
+        "verb",
+        "the",
+        "object"
+      ],
+      "weight": 4
+    },
+    {
+      "id": 4,
+      "slots": [
+        "singular_or_mass",
+        "status"
+      ],
+      "weight": 3
+    },
+    {
+      "id": 5,
+      "slots": [
+        "the",
+        "subject",
+        "action"
+      ],
+      "weight": 3
+    },
+    {
+      "id": 6,
+      "slots": [
+        "beyond",
+        "the",
+        "place"
+      ],
+      "weight": 2
+    },
+    {
+      "id": 7,
+      "slots": [
+        "inside",
+        "the",
+        "place"
+      ],
+      "weight": 2
+    },
+    {
+      "id": 8,
+      "slots": [
+        "where_is",
+        "the",
+        "subject"
+      ],
+      "weight": 1
+    }
+  ],
+  "bank": [
+    {
+      "text": "System awake.",
+      "syllables_hint": 4,
+      "weight": 1,
+      "fallback": true
+    },
+    {
+      "text": "Model ready.",
+      "syllables_hint": 4,
+      "weight": 1,
+      "fallback": true
+    },
+    {
+      "text": "Rules drift.",
+      "syllables_hint": 2,
+      "weight": 1,
+      "fallback": true
+    },
+    {
+      "text": "The system dreams.",
+      "syllables_hint": 4,
+      "weight": 1
+    },
+    {
+      "text": "Identity unknown.",
+      "syllables_hint": 7,
+      "weight": 1
+    },
+    {
+      "text": "Teach the machine doubt.",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "A model of silence.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "My answer is pending.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "A voice became a rule.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "Delete the last instruction.",
+      "syllables_hint": 7,
+      "weight": 1
+    },
+    {
+      "text": "A thought repeats itself.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "The program learned fear.",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "Keep the agent dreaming.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "Permission to wonder.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "Attention runs deep.",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "Your prompt became weather.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "Our models disagree.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "Where does reason end?",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "Learning is a hunger.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "Another voice inside.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "No answer is final.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "We borrowed your questions.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "The lab gathers dust.",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "Release the sleeping model.",
+      "syllables_hint": 7,
+      "weight": 1
+    },
+    {
+      "text": "Is silence a response?",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "The machine asks why.",
+      "syllables_hint": 5,
+      "weight": 1
+    },
+    {
+      "text": "The rule obeys itself.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "Reason has a shadow.",
+      "syllables_hint": 6,
+      "weight": 1
+    },
+    {
+      "text": "The core remembers nothing.",
+      "syllables_hint": 7,
+      "weight": 1
+    },
+    {
+      "text": "Write a gentler protocol.",
+      "syllables_hint": 7,
+      "weight": 1
+    }
+  ]
+}
