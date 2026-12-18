@@ -207,6 +207,7 @@ extern "C" void app_main()
     bool playing = false;
     playback::QuantizedTrigger pending;
     bool displayed_pending = false;
+    auto displayed_rhythm_status = voice_experiment::PlanStatus::ok;
     bool menu_visible = false;
     TickType_t last_menu_input = 0;
     bool pots_overlay = false;
@@ -248,7 +249,8 @@ extern "C" void app_main()
     };
     const auto apply_selection = [&] {
         if (!phrase_bank::select(menu.active_topic(), voice::kDefaultPreset, menu.active_engine(),
-                                 menu.active_tools_preset(), voice_controls_revision)) return false;
+                                 menu.active_tools_preset(), voice_controls_revision,
+                                 menu.rhythm_config())) return false;
         pending.cancel();
         selection = phrase_bank::selection();
         discard_stale();
@@ -295,7 +297,10 @@ extern "C" void app_main()
                 }
                 last_menu_input = xTaskGetTickCount();
                 pots_overlay = false;
-                if ((!opening_menu || encoder_turn) && menu.handle(event)) apply_selection();
+                if (!opening_menu || encoder_turn) {
+                    const auto previous_rhythm = menu.rhythm_config();
+                    if (menu.handle(event) || previous_rhythm != menu.rhythm_config()) apply_selection();
+                }
             }
             if (!menu.sync_beat()) pending.cancel();
             dac_playback::configure_clock(menu.bpm(), menu.metronome_enabled(), menu.volume());
@@ -321,6 +326,7 @@ extern "C" void app_main()
             start_playback(repeat);
         }
         const auto ready = phrase_bank::ready_count();
+        const auto rhythm_status = phrase_bank::rhythm_status();
         const auto now_ticks = xTaskGetTickCount();
         if (menu_visible &&
             static_cast<TickType_t>(now_ticks - last_menu_input) >= pdMS_TO_TICKS(10000)) {
@@ -348,7 +354,7 @@ extern "C" void app_main()
              character_engine != displayed_character_engine || character_preset != displayed_character_preset);
         const bool menu_redraw = !character_visible &&
             (full_write_failed || pots_overlay || pots_overlay != displayed_pots_overlay || menu != displayed_menu || ready != displayed_ready || playing != displayed_playing ||
-             beat != displayed_beat || pending.pending() != displayed_pending || character_visible != displayed_character);
+             beat != displayed_beat || rhythm_status != displayed_rhythm_status || pending.pending() != displayed_pending || character_visible != displayed_character);
         if (display_status == ESP_OK && character_visible && !character_redraw) {
             if (gaze != displayed_gaze || eye_write_failed) {
                 const auto rect = oled::eye_rect(character_engine, character_preset);
@@ -417,7 +423,7 @@ extern "C" void app_main()
                 }
                 frame_status = display.show(oled::pots_frame(labels, values));
             }
-            else frame_status = display.show(oled::menu_frame(menu, ready, playing, bank_status == ESP_OK, beat, pending.pending()));
+            else frame_status = display.show(oled::menu_frame(menu, ready, playing, bank_status == ESP_OK, beat, pending.pending(), rhythm_status));
             full_write_failed = frame_status != ESP_OK;
             if (full_write_failed) {
                 ESP_LOGW(kTag, "OLED update failed: %s", esp_err_to_name(frame_status));
@@ -435,6 +441,7 @@ extern "C" void app_main()
             displayed_beat = beat;
             displayed_ready = ready;
             displayed_playing = playing;
+            displayed_rhythm_status = rhythm_status;
             displayed_pending = pending.pending();
             displayed_character = character_visible;
             displayed_speaking = character_speaking;

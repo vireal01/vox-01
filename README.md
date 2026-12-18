@@ -190,9 +190,17 @@ target build or hardware run requires the evidence recorded there.
 
 In the main menu choose Clock. Select BPM and turn the encoder to adjust
 40–240 BPM; press to return. Source offers Internal and External*, which
-currently uses the internal clock. Sync selects FREE (immediate playback) or
-BEAT (start on the next beat); Length* remains a placeholder.
+currently uses the internal clock. Sync defaults to FREE (immediate playback).
+BEAT starts ordinary speech on the next beat.
 Select Metronome to toggle it on or off and set its volume. Hold the encoder
 to go back. The metronome is off by default and settings reset on reboot.
 When enabled, its click is mixed into the same output as speech across menus.
 The implementation still needs device listening and timing validation.
+
+For timed words and syllables, use a firmware build with TinyTTSTools
+and cycle Voice to Formant or PSOLA. In Clock, select **RHYTHM** under Sync,
+then choose Length (1, 2, 4 or 8 beats), Grid (1/4, 1/8 or 1/16), and Pattern
+(Whole, Words, Syllables or Sparse). The next Trigger or Repeat starts
+prepared audio on a quarter-note beat. A setting change cancels pending
+playback and prepares new audio. The menu shows **UNSUPPORTED** for
+incompatible voices and **NO FIT** when preparation cannot meet the budget.
