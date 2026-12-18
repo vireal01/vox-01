@@ -82,7 +82,8 @@ std::vector<std::string> convert(std::string_view text) {
 }
 
 RenderResult render(VocoderBase& synth, PcmSink& sink, std::string_view text,
-                    PhonemeParams phrase, std::span<const PhonemeParams> overrides) {
+                    PhonemeParams phrase, std::span<const PhonemeParams> overrides,
+                    VisemeTimeline* timeline) {
     const auto phonemes = convert(text);
     if (phonemes.empty() || (!overrides.empty() && overrides.size() != phonemes.size())) return {};
     std::vector<PhonemeSynthesisParams> params;
@@ -101,7 +102,19 @@ RenderResult render(VocoderBase& synth, PcmSink& sink, std::string_view text,
         native.f0EndRatio = p.f0_end_ratio;
         params.push_back(native);
     }
-    const bool success = synth.sayPhonemesWithParams(PhonemeType::ARPAbet, phonemes, params, sink);
+    bool success = true;
+    if (timeline) timeline->clear();
+    for (std::size_t i = 0; i < phonemes.size(); ++i) {
+        if (timeline && !timeline->append(static_cast<std::uint32_t>(sink.samples()), viseme_for(phonemes[i]))) {
+            timeline->clear();
+            timeline = nullptr;
+        }
+        // This is the same per-phone call sequence used by VocoderBase's
+        // sayPhonemesWithParams() implementation. It preserves the production
+        // renderer state and captures boundaries from its actual output.
+        if (!synth.sayPhoneme(PhonemeType::ARPAbet, phonemes[i], sink, params[i])) success = false;
+    }
+    if (timeline) timeline->append(static_cast<std::uint32_t>(sink.samples()), Viseme::closed);
     return {success && !sink.overflow() && sink.samples() > 0, sink.samples()};
 }
 
@@ -173,13 +186,14 @@ StreamResult stream(VocoderBase& synth, StreamSink& sink, std::string_view text,
 
 RenderResult render_tools(Vocoder vocoder, std::string_view text, float pitch_hz,
                           float speed, std::span<std::int16_t> output,
-                          std::span<const PhonemeParams> overrides) {
+                          std::span<const PhonemeParams> overrides,
+                          VisemeTimeline* visemes) {
     const PhonemeParams phrase{pitch_hz, speed, 0};
     if (text.empty() || output.empty() || !valid(phrase)) return {};
     if (vocoder == Vocoder::formant) {
         PcmSink sink(output, 1);
         FormantVocoder synth(16000);
-        return render(synth, sink, text, phrase, overrides);
+        return render(synth, sink, text, phrase, overrides, visemes);
     }
     if (vocoder == Vocoder::phoneme) {
         if (!overrides.empty() || pitch_hz != 0) return {};
@@ -200,24 +214,24 @@ RenderResult render_tools(Vocoder vocoder, std::string_view text, float pitch_hz
     if (vocoder == Vocoder::psola) {
         PcmSink sink(output, 2);
         PSOLAVocoder synth(ArpabetWAVDictionary);
-        return render(synth, sink, text, phrase, overrides);
+        return render(synth, sink, text, phrase, overrides, visemes);
     }
     return {};
 }
 
 RenderResult render_tools(Vocoder vocoder, std::string_view text,
                           PhonemeParams params, std::span<std::int16_t> output,
-                          RenderYield yield, void* yield_context) {
+                          RenderYield yield, void* yield_context, VisemeTimeline* visemes) {
     if (text.empty() || output.empty() || !valid(params)) return {};
     if (vocoder == Vocoder::formant) {
         PcmSink sink(output, 1, yield, yield_context);
         FormantVocoder synth(16000);
-        return render(synth, sink, text, params, {});
+        return render(synth, sink, text, params, {}, visemes);
     }
     if (vocoder == Vocoder::psola) {
         PcmSink sink(output, 2, yield, yield_context);
         PSOLAVocoder synth(ArpabetWAVDictionary);
-        return render(synth, sink, text, params, {});
+        return render(synth, sink, text, params, {}, visemes);
     }
     return {};
 }

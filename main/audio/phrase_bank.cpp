@@ -1,6 +1,7 @@
 #include "phrase_bank.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <array>
 #include <cinttypes>
 #include <mutex>
@@ -22,6 +23,7 @@ extern const std::uint8_t cmu_bank_start[] asm("_binary_slt_bin_start");
 extern const std::uint8_t cmu_bank_end[] asm("_binary_slt_bin_end");
 #endif
 #include "text/text_generator.hpp"
+#include "viseme.hpp"
 
 namespace {
 
@@ -35,6 +37,12 @@ struct Slot {
 phrase_bank::PreparedFifo<Slot*> ready;
 constexpr std::size_t kReadyCount = decltype(ready)::kCapacity;
 constexpr std::size_t kSlotCount = kReadyCount + 1;
+#ifdef VOX_TTS_TOOLS
+// The vocoders and their per-phoneme DSP run on the producer's stack.
+constexpr std::uint32_t kProducerStackBytes = 12 * 1024;
+#else
+constexpr std::uint32_t kProducerStackBytes = 6 * 1024;
+#endif
 constexpr std::size_t kPcmBytes = kSlotCount * speech::kMaxSamples * sizeof(std::int16_t);
 
 #ifdef VOX_TTS_TOOLS
@@ -66,13 +74,54 @@ void yield_vocoder(void*)
     // Yield there so long renders continue to service the task watchdog.
     vTaskDelay(1);
 }
+
 #endif
+
+void build_pico_mouth_timeline(phrase_bank::PreparedPhrase& phrase)
+{
+    phrase.visemes.clear();
+    constexpr std::size_t kWindow = 800;
+    const auto pcm = phrase.audio.samples;
+    auto active_pose = voice_experiment::Viseme::closed;
+    for (std::size_t start = 0; start < pcm.size(); start += kWindow) {
+        const auto count = std::min(kWindow, pcm.size() - start);
+        std::uint32_t sum = 0;
+        for (std::size_t i = 0; i < count; ++i) {
+            const auto sample = static_cast<std::int32_t>(pcm[start + i]);
+            sum += static_cast<std::uint32_t>(sample < 0 ? -sample : sample);
+        }
+        const auto mean = sum / count;
+        if (active_pose == voice_experiment::Viseme::closed) {
+            if (mean >= 450) active_pose = mean >= 4000 ? voice_experiment::Viseme::wide_open : voice_experiment::Viseme::spread;
+        } else if (active_pose == voice_experiment::Viseme::spread) {
+            if (mean < 300) active_pose = voice_experiment::Viseme::closed;
+            else if (mean >= 4000) active_pose = voice_experiment::Viseme::wide_open;
+        } else {
+            if (mean < 300) active_pose = voice_experiment::Viseme::closed;
+            else if (mean < 3000) active_pose = voice_experiment::Viseme::spread;
+        }
+        if (!phrase.visemes.append(static_cast<std::uint32_t>(start), active_pose)) break;
+    }
+    phrase.visemes.append(static_cast<std::uint32_t>(pcm.size()), voice_experiment::Viseme::closed);
+}
 
 std::mutex ready_mutex;
 std::array<Slot, kSlotCount> slots;
 QueueHandle_t reusable = nullptr;
 TaskHandle_t producer = nullptr;
 Slot* current = nullptr;  // App task only. Retained for playback, Repeat and WAV export.
+std::atomic<bool> rendering{false};
+std::atomic<int> rendering_engine{static_cast<int>(voice::Engine::pico)};
+std::atomic<int> rendering_tools_preset{static_cast<int>(voice::ToolsPreset::psola)};
+
+void set_render_state(bool active, const phrase_bank::Selection& selection)
+{
+    if (active) {
+        rendering_engine.store(static_cast<int>(selection.engine), std::memory_order_relaxed);
+        rendering_tools_preset.store(static_cast<int>(selection.tools_preset), std::memory_order_relaxed);
+    }
+    rendering.store(active, std::memory_order_release);
+}
 
 void recycle(Slot* slot)
 {
@@ -106,6 +155,7 @@ void produce(void*)
 
             const auto started = esp_timer_get_time();
             const auto topic_name = topics::name(selection.topic);
+            set_render_state(true, selection);
             if (!pending.text.front()) {
                 ESP_LOGI(kTag, "Generating %.*s text", static_cast<int>(topic_name.size()),
                          topic_name.data());
@@ -115,6 +165,7 @@ void produce(void*)
 
                 const std::lock_guard lock(ready_mutex);
                 if (!ready.offer_text(selection, text, fallback)) {
+                    set_render_state(false, selection);
                     recycle(slot);
                     continue;
                 }
@@ -135,7 +186,8 @@ void produce(void*)
                     ? voice_experiment::Vocoder::formant : voice_experiment::Vocoder::psola;
                 const auto params = read_phoneme_controls(&capture, 0, nullptr);
                 const auto result = voice_experiment::render_tools(
-                    vocoder, phrase.text.data(), params, slot->storage, yield_vocoder);
+                    vocoder, phrase.text.data(), params, slot->storage, yield_vocoder, nullptr,
+                    &phrase.visemes);
                 err = result.ok ? ESP_OK : ESP_FAIL;
                 if (err == ESP_OK) phrase.audio = {slot->storage.first(result.samples), 16000};
 #else
@@ -189,9 +241,15 @@ void produce(void*)
                 }
 #endif
                 recycle(slot);
+                set_render_state(false, selection);
                 // A selection change can interrupt the retry delay.
                 ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1000));
                 continue;
+            }
+            if (selection.engine == voice::Engine::pico && err == ESP_OK) {
+                build_pico_mouth_timeline(phrase);
+            } else if (selection.engine != voice::Engine::tinyttstools || err != ESP_OK) {
+                phrase.visemes.clear();
             }
 
             phrase.id = ++id;
@@ -215,6 +273,7 @@ void produce(void*)
                          (esp_timer_get_time() - started) / 1000,
                          prepared.audio.samples.size(), prepared.text.data());
             }
+            set_render_state(false, selection);
         }
     }
 }
@@ -236,7 +295,7 @@ esp_err_t phrase_bank::start()
             recycle(&slot);
         }
         const BaseType_t core = configNUMBER_OF_CORES > 1 ? 1 - xPortGetCoreID() : tskNO_AFFINITY;
-        if (xTaskCreatePinnedToCore(produce, "vox_prepare", 6144, nullptr, tskIDLE_PRIORITY + 1,
+        if (xTaskCreatePinnedToCore(produce, "vox_prepare", kProducerStackBytes, nullptr, tskIDLE_PRIORITY + 1,
                                     &producer, core) == pdPASS) {
             ESP_LOGI(kTag, "Preparing %zu phrases with %zu B of PCM storage in PSRAM",
                      kReadyCount, kPcmBytes);
@@ -281,6 +340,18 @@ std::size_t phrase_bank::ready_count()
 {
     const std::lock_guard lock(ready_mutex);
     return ready.size();
+}
+
+phrase_bank::RenderState phrase_bank::render_state()
+{
+    RenderState state;
+    state.thinking = rendering.load(std::memory_order_acquire);
+    if (state.thinking) {
+        state.engine = static_cast<voice::Engine>(rendering_engine.load(std::memory_order_relaxed));
+        state.tools_preset = static_cast<voice::ToolsPreset>(
+            rendering_tools_preset.load(std::memory_order_relaxed));
+    }
+    return state;
 }
 
 const phrase_bank::PreparedPhrase* phrase_bank::take_next()
