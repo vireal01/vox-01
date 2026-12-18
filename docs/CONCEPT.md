@@ -29,6 +29,10 @@ phrase briefly and start the next one.
   Confirm the thresholds with listening and measurements, including retriggers.
 - Avoid audible dropouts or clicks during normal playback while display and
   communications are active.
+- A planned visual layer gives the three selectable renderers — Pico, Formant
+  and PSOLA — distinct characters. The selected character shows a thinking
+  animation while a phrase is being generated and a speaking animation during
+  playback. See [PLAN.md](PLAN.md) for its proposed scope and approval status.
 - Standalone offline operation is the long-term goal. A local language model
   is optional. The value comes from the prepared phrases and their sound.
 - Product name, panel layout, final retrigger and unavailable-phrase behavior,
