@@ -204,3 +204,5 @@ then choose Length (1, 2, 4 or 8 beats), Grid (1/4, 1/8 or 1/16), and Pattern
 prepared audio on a quarter-note beat. A setting change cancels pending
 playback and prepares new audio. The menu shows **UNSUPPORTED** for
 incompatible voices and **NO FIT** when preparation cannot meet the budget.
+See [RHYTHM patterns](docs/ARCHITECTURE.md#rhythm-patterns) for group timing
+and rests in each pattern.

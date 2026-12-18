@@ -173,6 +173,26 @@ of tempo, length, subdivision, pattern and selection revision. The Formant
 and PSOLA render adapters fill the same PCM buffers used by FREE and BEAT.
 Planned rests are silent samples. A failed plan cannot enter the ready FIFO.
 
+#### RHYTHM patterns
+
+The planner uses the selected grid to place speech groups inside the chosen
+phrase length. The first group starts at the playback beat. In every pattern,
+if a group reaches its maximum phoneme durations before the next boundary,
+the planner fills the remaining time with silence.
+
+| Pattern | Speech group | Timing and rests |
+| --- | --- | --- |
+| WHOLE | The entire phrase | The first phoneme starts on the beat. Phone durations follow their natural proportions within the available time, subject to the duration profile. The planner fills any unused time at the end with silence. |
+| WORDS | One word | Each word starts on a grid boundary. The planner prefers longer slots for words with a longer natural duration. A punctuation boundary between words reserves one grid interval of silence. |
+| SYLLABLES | One syllable | Each syllable starts on a grid boundary. The planner favors quarter-note beats for stressed syllables, with a stronger preference for primary stress. The boundary aligns the syllable onset, so any leading consonants precede its vowel. Punctuation between syllable groups reserves one grid interval of silence. |
+| SPARSE | One word | Each word starts on a grid boundary. At panel lengths, the planner reserves one grid interval of silence between every pair of words, even without punctuation. |
+
+For example, at 120 BPM with a length of four beats and a 1/8 grid,
+all four patterns produce two seconds of PCM. For “Digital connection,”
+WHOLE schedules one speech group, WORDS schedules two, SYLLABLES schedules
+six, and SPARSE schedules two word groups with a reserved 250 ms rest
+between them.
+
 Tempo and rhythm setting changes invalidate stale prepared PCM and cancel
 pending playback. Active playback continues with its original buffer.
 When text does not fit, the producer tries a bounded number of topical
