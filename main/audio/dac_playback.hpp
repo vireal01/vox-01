@@ -1,5 +1,6 @@
 #pragma once
 
+#include "audio/clock.hpp"
 #include "esp_err.h"
 #include "pcm_audio.hpp"
 #include "freertos/FreeRTOS.h"
@@ -12,6 +13,11 @@ namespace dac_playback {
 esp_err_t initialize();
 
 void configure_clock(int bpm, bool enabled, int volume);
+// Requires the GPIO ISR service and conditioned input configuration.
+esp_err_t connect_external_clock();
+void set_clock_source(musical_clock::Source source);
+unsigned external_clock_trains();
+int external_clock_bpm();
 unsigned beat_count();
 std::uint32_t played_sample_position();
 // Continuously owns I2S and mixes speech and metronome into the same stream.

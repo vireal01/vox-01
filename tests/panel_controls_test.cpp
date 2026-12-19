@@ -29,9 +29,9 @@ int main()
         sample.pressed[i] = false;
         sample_at(start + 80);
         sample_at(start + 105);
-        assert(events.size() == i + 1);
+        assert(events.size() == i + 1 + (i == sample.pressed.size() - 1));
     }
-    assert((events == std::vector{encoder_clicked, trigger, repeat, voice}));
+    assert((events == std::vector{encoder_clicked, trigger, repeat, voice, voice_released}));
     events.clear();
 
     std::uint32_t now = 900;

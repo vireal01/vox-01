@@ -390,10 +390,33 @@ discards events older than 100 ms. Its continuously generated 16 kHz I²S
 stream mixes the metronome click with speech and saturates to PCM16. Callback,
 queue, DMA and analog output introduce timing latency; actual jitter and audio
 onset are not yet measured. BPM, click enable and volume use atomics.
-External* currently selects the same internal timing; Length* is inactive,
-and settings are volatile. Sync FREE submits Trigger and Repeat immediately.
-In BEAT mode the app task waits for the next observed clock event and then
-submits playback; it rejects empty, pending and playing requests, cancels on
+The firmware expects conditioned Clock In on GPIO 17 and Trigger In on
+GPIO 16. The prototype uses non-inverting 3.3 V SN74HC14N outputs. The older DEV schematic
+labels these pins Reset and Voice. Neither pin is assigned to another
+peripheral in the current firmware. Rising-edge GPIO interrupts queue clock
+timestamps for the ESP timer task and the same panel event used by the
+physical Trigger button for the app task.
+
+The external pulse train establishes beat phase on its first rising edge and
+produces a quarter-note event every configured number of pulses per quarter
+note (2 PPQN for [OP–XY SYNC8](https://teenage.engineering/guides/op-xy/how-to)).
+See [board settings](../main/board/board.hpp) for the adjustable pulse resolution
+and inactivity interval (2 seconds). Each train can prompt once while internal
+timing drives playback. The timer publishes quarter notes from the selected
+source through the same beat counter and metronome queue. When external edges
+stop, clocked playback waits for the next edge train or a manual change to
+Internal. A new train re-anchors phase to its first edge.
+
+RHYTHM preparation uses the measured external quarter-note tempo while
+External is active, clamped to the supported 40–240 BPM range. It uses
+the configured internal BPM until an external quarter note interval has
+been measured. Within a train, the estimator ignores one-BPM jitter
+and requires two agreeing measurements to change the prepared tempo.
+Already playing PCM finishes at its rendered tempo.
+
+Settings are volatile. Sync FREE submits Trigger and Repeat immediately.
+In BEAT and RHYTHM modes the app task waits for the next observed clock
+event and then submits playback; it rejects empty, pending and playing requests, cancels on
 selection changes or WAV export, and drops requests if more than one beat
 has elapsed. The app polling and I²S DMA buffers introduce additional onset
 latency; beat-to-audio offset and jitter require hardware measurement.

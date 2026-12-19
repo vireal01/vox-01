@@ -94,6 +94,14 @@ struct PanelSampler {
     QueueHandle_t queue = xQueueCreate(kPanelQueueLength, sizeof(panel::Event));
 };
 
+void queue_external_trigger(void* context)
+{
+    const auto event = panel::Event::trigger;
+    BaseType_t wake = pdFALSE;
+    xQueueSendFromISR(static_cast<QueueHandle_t>(context), &event, &wake);
+    if (wake) portYIELD_FROM_ISR();
+}
+
 void sample_panel(void* context)
 {
     auto& sampler = *static_cast<PanelSampler*>(context);
@@ -190,6 +198,18 @@ extern "C" void app_main()
 
     PanelSampler sampler;
     ESP_ERROR_CHECK(sampler.queue ? ESP_OK : ESP_ERR_NO_MEM);
+    gpio_config_t external_inputs{};
+    external_inputs.pin_bit_mask = (1ULL << board::kExternalClock) |
+                                   (1ULL << board::kExternalTrigger);
+    external_inputs.mode = GPIO_MODE_INPUT;
+    external_inputs.intr_type = GPIO_INTR_POSEDGE;
+    ESP_ERROR_CHECK(gpio_config(&external_inputs));
+    ESP_ERROR_CHECK(gpio_install_isr_service(0));
+    ESP_ERROR_CHECK(gpio_isr_handler_add(board::kExternalTrigger, queue_external_trigger, sampler.queue));
+    const auto clock_input_status = dac_playback::connect_external_clock();
+    if (clock_input_status != ESP_OK) {
+        ESP_LOGW(kTag, "External clock unavailable: %s", esp_err_to_name(clock_input_status));
+    }
     esp_timer_handle_t panel_timer{};
     esp_timer_create_args_t timer_args{};
     timer_args.callback = sample_panel;
@@ -214,6 +234,7 @@ extern "C" void app_main()
     bool displayed_pots_overlay = false;
     TickType_t pots_overlay_until = 0;
     unsigned seen_pot_movement = pot::movement_count();
+    unsigned seen_clock_trains = 0;
     const auto eligible_for_repeat = [&] {
         return latest && latest->matches(selection);
     };
@@ -274,6 +295,10 @@ extern "C" void app_main()
         }
         discard_stale();
 
+        const auto previous_rhythm = menu.rhythm_config();
+        menu.set_external_bpm(dac_playback::external_clock_bpm());
+        if (previous_rhythm != menu.rhythm_config()) apply_selection();
+
         for (UBaseType_t i = 0; i < kPanelQueueLength; ++i) {
             panel::Event event{};
             if (xQueueReceive(sampler.queue, &event, 0) != pdTRUE) {
@@ -290,7 +315,9 @@ extern "C" void app_main()
             const bool encoder_turn = event == panel::Event::encoder_left ||
                                       event == panel::Event::encoder_right;
             if (encoder_press || encoder_turn) {
-                const bool opening_menu = !menu_visible;
+                menu.expire_external_prompt(panel_time_ms());
+                const auto previous_source = menu.clock_source();
+                const bool opening_menu = !menu_visible && !menu.external_prompt();
                 if (opening_menu) {
                     menu.open_main();
                     menu_visible = true;
@@ -299,7 +326,11 @@ extern "C" void app_main()
                 pots_overlay = false;
                 if (!opening_menu || encoder_turn) {
                     const auto previous_rhythm = menu.rhythm_config();
-                    if (menu.handle(event) || previous_rhythm != menu.rhythm_config()) apply_selection();
+                    const bool selection_changed = menu.handle(event);
+                    if (previous_source != menu.clock_source()) {
+                        dac_playback::set_clock_source(menu.clock_source());
+                    }
+                    if (selection_changed || previous_rhythm != menu.rhythm_config()) apply_selection();
                 }
             }
             if (!menu.sync_beat()) pending.cancel();
@@ -348,12 +379,20 @@ extern "C" void app_main()
             refresh_voice_controls();
         }
         if (pots_overlay && static_cast<int32_t>(now_ticks - pots_overlay_until) >= 0) pots_overlay = false;
-        const bool character_visible = !menu_visible && !pots_overlay;
+        const auto now_ms = panel_time_ms();
+        const auto clock_trains = dac_playback::external_clock_trains();
+        if (clock_trains != seen_clock_trains) {
+            seen_clock_trains = clock_trains;
+            if (!menu.external() && !menu.external_prompt()) menu.open_external_prompt(now_ms);
+        }
+        menu.expire_external_prompt(now_ms);
+        const bool show_pots = pots_overlay && !menu.external_prompt();
+        const bool character_visible = !menu_visible && !show_pots && !menu.external_prompt();
         const bool character_redraw = character_visible &&
             (full_write_failed || character_visible != displayed_character || character_speaking != displayed_speaking ||
              character_engine != displayed_character_engine || character_preset != displayed_character_preset);
         const bool menu_redraw = !character_visible &&
-            (full_write_failed || pots_overlay || pots_overlay != displayed_pots_overlay || menu != displayed_menu || ready != displayed_ready || playing != displayed_playing ||
+            (full_write_failed || show_pots || show_pots != displayed_pots_overlay || menu != displayed_menu || ready != displayed_ready || playing != displayed_playing ||
              beat != displayed_beat || rhythm_status != displayed_rhythm_status || pending.pending() != displayed_pending || character_visible != displayed_character);
         if (display_status == ESP_OK && character_visible && !character_redraw) {
             if (gaze != displayed_gaze || eye_write_failed) {
@@ -387,7 +426,7 @@ extern "C" void app_main()
                 oled::apply_character_gaze(character_frame_cache, character_engine, character_preset, gaze);
                 frame_status = display.show(character_frame_cache);
             }
-            else if (pots_overlay) {
+            else if (show_pots) {
                 std::array<std::string_view, 3> labels{"SPEED", "CHAOS", "TONE"};
                 std::array<std::array<char, 16>, 3> value_storage{};
                 std::array<std::string_view, 3> values{};
@@ -437,7 +476,7 @@ extern "C" void app_main()
                 displayed_mouth_update = now_ticks;
             }
             displayed_menu = menu;
-            displayed_pots_overlay = pots_overlay;
+            displayed_pots_overlay = show_pots;
             displayed_beat = beat;
             displayed_ready = ready;
             displayed_playing = playing;

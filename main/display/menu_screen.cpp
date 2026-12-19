@@ -50,6 +50,13 @@ oled::Frame oled::menu_frame(const menu::Menu& state, std::size_t ready, bool pl
                             bool bank_ok, unsigned beat, bool pending, voice_experiment::PlanStatus rhythm_status)
 {
     Frame frame{};
+    if (state.external_prompt()) {
+        centered(frame, 10, "Switch to external");
+        centered(frame, 23, "clock?");
+        draw_text(frame, 24, 43, state.external_yes() ? "> YES" : "  YES");
+        draw_text(frame, 72, 43, state.external_yes() ? "  NO" : "> NO");
+        return frame;
+    }
     invert_rect(frame, 4, 12, 120, 1);
 
     constexpr std::array<std::string_view, 3> sync_names{"FREE", "BEAT", "RHYTHM"};
@@ -66,9 +73,9 @@ oled::Frame oled::menu_frame(const menu::Menu& state, std::size_t ready, bool pl
         constexpr std::array<std::string_view, 7> labels{
             "SOURCE", "BPM", "SYNC", "LENGTH", "GRID", "PATTERN", "METRONOME",
         };
-        char bpm[8]; std::snprintf(bpm, sizeof(bpm), "%d", state.bpm());
+        char bpm[8]; std::snprintf(bpm, sizeof(bpm), "%d", state.active_bpm());
         const std::array<std::string_view, 7> values{
-            state.external() ? "EXT*" : "INT", bpm, sync_name, length, grid, pattern_name,
+            state.external() ? "EXT" : "INT", bpm, sync_name, length, grid, pattern_name,
             state.metronome_enabled() ? "ON" : "OFF",
         };
         const auto cursor = static_cast<std::size_t>(state.clock_row());
@@ -95,9 +102,10 @@ oled::Frame oled::menu_frame(const menu::Menu& state, std::size_t ready, bool pl
     if (state.screen() == menu::Screen::bpm || state.screen() == menu::Screen::source || state.screen() == menu::Screen::volume) {
         const bool bpm_screen = state.screen() == menu::Screen::bpm;
         const bool source_screen = state.screen() == menu::Screen::source;
-        draw_text(frame, 5, 2, bpm_screen ? "BPM" : source_screen ? "SOURCE" : "VOLUME");
+        draw_text(frame, 5, 2, bpm_screen ? "INTERNAL BPM" : source_screen ? "SOURCE" : "VOLUME");
         char value[16];
-        if (source_screen) std::snprintf(value, sizeof(value), "%s", state.external() ? "EXTERNAL*" : "INTERNAL");
+        if (source_screen) std::snprintf(value, sizeof(value), "%s",
+            state.candidate_source() == musical_clock::Source::external ? "EXTERNAL" : "INTERNAL");
         else std::snprintf(value, sizeof(value), bpm_screen ? "%d" : "%d%%", bpm_screen ? state.bpm() : state.volume());
         centered(frame, 28, value); centered(frame, 56, "PRESS TO CONFIRM"); return frame;
     }
@@ -131,7 +139,7 @@ oled::Frame oled::menu_frame(const menu::Menu& state, std::size_t ready, bool pl
         right(frame, 2, pending ? "PENDING" : playing ? "PLAYING" : "READY");
     }
     constexpr std::array<std::string_view, 4> labels{"VOICE", "TOPIC", "DIRECTION", "CLOCK"};
-    char clock_value[16]; std::snprintf(clock_value, sizeof(clock_value), "%d %s", state.bpm(), state.external() ? "EXT*" : "INT");
+    char clock_value[16]; std::snprintf(clock_value, sizeof(clock_value), "%d %s", state.active_bpm(), state.external() ? "EXT" : "INT");
     const std::array<std::string_view, 4> values{
         voice::selected_name(state.active_engine(), state.active_tools_preset()),
         topics::name(state.active_topic()), "MEMORY", clock_value};
