@@ -29,9 +29,9 @@ const choices = {
   grid_ticks: [[1, "Sixteenth"], [2, "Eighth"], [4, "Quarter"]],
   pattern: ["Words", "Syllables", "Whole", "Sparse"].map((name, value) => [value, name]),
 };
-const compactKeys = ["pitch_hz", "mouthScale", "throatScale", "breathiness",
+const compactKeys = ["pitch_hz", "mouthScale", "throatScale",
   "spectralTilt", "voicing", "speedScale", "modifier"];
-const compactFixed = {enableF4: true, overlapMs: 0, jitterPct: 0, shimmerPct: 0};
+const compactFixed = {enableF4: true, overlapMs: 0, jitterPct: 0, shimmerPct: 0, breathiness: 0.047};
 let formantView = "compact";
 
 function compactFormant() {
@@ -357,7 +357,7 @@ function draw() {
     : state.engine === "pico" ? "100% matches the firmware defaults."
       : "Speed changes unit limits and gaps. An explicit unit limit overrides speed. Unit resampling uses a nominal 110 Hz reference and can truncate or hold the recorded waveform.";
   if (compact) {
-    $("control-note").textContent = "F4 on. Overlap, jitter and shimmer are zero. Other controls use defaults."
+    $("control-note").textContent = "F4 on. Breathiness 0.047. Overlap, jitter and shimmer are zero. Other controls use defaults."
       + (state.mode === "rhythm" ? " The scheduler controls timing, so speedScale is inactive." : "");
   }
   const fields = engineFields(state.engine);
