@@ -80,6 +80,13 @@ The F1 normalization alone left 2,096 samples entering the early fold at
 now bypasses the fold. Gain changes between phonemes are possible; audible
 evaluation remains open.
 
+With zero overlap, the desktop [Formant join patch](../tools/voice_lab/formant-joins.patch)
+tapers up to 1.5 ms at each phoneme edge without changing its duration or
+mixing adjacent phonemes. The pinned exponential release can leave a
+nonzero last sample, which produces an abrupt jump at the join. The taper
+brings both sides to zero, including nasal filter tails. Nonzero overlap
+keeps the existing crossfade path.
+
 The laboratory executable links samples from the dependency checkout.
 No recorded banks are copied into this repository.
 

@@ -1347,6 +1347,14 @@ no full-scale PCM samples. PCM at 1.0 and 1.3 matched the original pin.
 The live server returned the rebuilt renderer's WAV. Audible evaluation
 remains open.
 
+**Zero-overlap joins** — A diagnostic renderer using the pinned G2P counted
+the absolute PCM step at every Formant phoneme join across three phrases and
+mouth scales 0.50, 0.65 and 1.0 at 120 Hz. Before the edge taper, the worst
+step across those cases was 1,465 PCM units. After the taper, every measured
+join step was zero and all phoneme frame offsets were unchanged.
+`bash tools/voice_lab/start.sh --build-only` and the native five-engine smoke
+check passed. The live server returned the rebuilt renderer's WAV.
+
 **Target** — ESP-IDF v5.5.1 built the existing Pico/Formant/PSOLA profile,
 producing a 2,101,584-byte app, using the pinned Pico component checkout
 and TinyTTSTools:

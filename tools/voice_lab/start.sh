@@ -28,6 +28,7 @@ tools_src="$build/tinyttstools-src"
 mkdir -p "$tools_src"
 cp -R "$tools/src/." "$tools_src/"
 patch -s -d "$tools_src" -p1 < "$lab/formant-f1-gain.patch"
+patch -s -d "$tools_src" -p1 < "$lab/formant-joins.patch"
 
 sdk=$(xcrun --show-sdk-path)
 pico_lib="$pico/pico/lib"
