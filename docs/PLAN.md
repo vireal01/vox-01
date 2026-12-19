@@ -1328,6 +1328,13 @@ check verified that Randomize resets Modifier to None in Free and Rhythm
 while manual modifier selection remains available. `node --check tools/voice_lab/lab.js`
 also passed.
 
+**F1 gain experiment** — The macOS build applies the local normalization
+patch below `mouthScale = 1`. See [instrumented results](VOICE-ENGINE-EXPERIMENT.md#render-path-and-assets).
+`bash tools/voice_lab/start.sh --build-only` and the native five-engine smoke
+check passed. Diagnostic PCM at 135 Hz matched the pinned original at
+scales 1.0 and 1.3 and differed at 0.50 and 0.65. This build used the desktop
+patch. Device and listening checks remain open.
+
 **Target** — ESP-IDF v5.5.1 built the existing Pico/Formant/PSOLA profile,
 producing a 2,101,584-byte app, using the pinned Pico component checkout
 and TinyTTSTools:

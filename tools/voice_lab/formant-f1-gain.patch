@@ -1,0 +1,43 @@
+--- a/TinyTTSTools/Vocoder/FormantVocoder.h
++++ b/TinyTTSTools/Vocoder/FormantVocoder.h
+@@ -298,6 +298,22 @@
+     filter.b0 =
+         1.0f -
+         r;  // energy normalization keeping level stable across bandwidths
++  }
++
++  // Match unscaled center gain when mouthScale lowers F1.
++  // At resonance the denominator magnitude is
++  // (1-r) * sqrt((1-r)^2 + 4*r*sin(theta)^2). The first factor cancels
++  // when taking the ratio, since mouthScale changes only the frequency.
++  void configureMouthFormant(float frequency, float bandwidth) {
++    configureFormantFilter(f1Filter_, frequency, bandwidth);
++    if (frequency <= 0.0f || cfg_.mouthScale >= 1.0f) return;
++    const float r = sqrtf(-f1Filter_.a2);
++    const float theta = 2.0f * M_PI * frequency / sampleRate_;
++    const float width = f1Filter_.b0 * f1Filter_.b0;
++    const float scaled = sinf(theta);
++    const float reference = sinf(theta / cfg_.mouthScale);
++    f1Filter_.b0 *= sqrtf((width + 4.0f * r * scaled * scaled) /
++                         (width + 4.0f * r * reference * reference));
+   }
+
+   /// Apply formant filter and return processed sample
+@@ -428,7 +444,7 @@
+     // comment on PhonemeSynthesisContext) so filters start from wherever
+     // the previous phoneme left off, and synthesizeSamples() glides them
+     // toward `params` over the attack window instead of snapping.
+-    configureFormantFilter(f1Filter_, lastF1_, params.bw1);
++    configureMouthFormant(lastF1_, params.bw1);
+     configureFormantFilter(f2Filter_, lastF2_, params.bw2);
+     configureFormantFilter(f3Filter_, lastF3_, params.bw3);
+     if (cfg_.enableF4) {
+@@ -542,7 +558,7 @@
+       lastF3_ = formantSmoothingFactor_ * lastF3_ +
+                 (1.0f - formantSmoothingFactor_) * tf3;
+       if ((i & 31) == 0) {
+-        configureFormantFilter(f1Filter_, lastF1_, ctx.params.bw1);
++        configureMouthFormant(lastF1_, ctx.params.bw1);
+         configureFormantFilter(f2Filter_, lastF2_, ctx.params.bw2);
+         configureFormantFilter(f3Filter_, lastF3_, ctx.params.bw3);
+       }

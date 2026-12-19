@@ -65,6 +65,18 @@ Firmware-specific scheduling, buffer limits, FreeRTOS yields, seed
 sequence and compiler/runtime can affect comparisons. The host process
 holds up to 30 seconds of output.
 
+For the desktop Formant experiment, the build applies a [local F1 gain
+patch](../tools/voice_lab/formant-f1-gain.patch) to a build copy of the
+pinned sources. When `mouthScale < 1`, it corrects the F1 input gain to
+keep the resonant peak at the unscaled filter's gain for the same bandwidth.
+This keeps the frequency shift while reducing overload ahead of the
+existing sample fold. Scales from 1 upward use the original gain.
+
+An instrumented Free render of “The moon is blue.” at 135 Hz counted
+5,943 → 2,220 samples entering the fold at `mouthScale = 0.50`, and
+3,037 → 980 samples at `0.65`. The unscaled comparison remained at
+364 samples. Audible evaluation remains open.
+
 The laboratory executable links samples from the dependency checkout.
 No recorded banks are copied into this repository.
 

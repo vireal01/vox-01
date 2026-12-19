@@ -23,6 +23,12 @@ pico=${VOX_PICO_DIR:-"$build/esp-picotts"}
 checkout "$tools" https://github.com/pschatzmann/TinyTTSTools.git 99a190ddf5cdbb3e4b050b7f6a5e1a8c24f25cd1
 checkout "$pico" https://github.com/DiUS/esp-picotts.git 4ff043750e937587194a5cfc7c8b1bfe494183ae
 
+# Apply the experiment to a build copy of the exact pin.
+tools_src="$build/tinyttstools-src"
+mkdir -p "$tools_src"
+cp -R "$tools/src/." "$tools_src/"
+patch -s -d "$tools_src" -p1 < "$lab/formant-f1-gain.patch"
+
 sdk=$(xcrun --show-sdk-path)
 pico_lib="$pico/pico/lib"
 objects=()
@@ -37,7 +43,7 @@ for source in "$pico_lib"/*.c; do
 done
 
 xcrun clang++ -isysroot "$sdk" -isystem "$sdk/usr/include/c++/v1" -std=c++20 -O2 \
-    -I "$root/main" -isystem "$tools/src" -isystem "$pico_lib" -I "$lab/macos" \
+    -I "$root/main" -isystem "$tools_src" -isystem "$pico_lib" -I "$lab/macos" \
     "$lab"/{render,pico}.cpp "$root"/main/audio/{experiment_tools,phoneme_sequence,duration_profile,rhythm_scheduler}.cpp \
     "${objects[@]}" -o "$build/render"
 
