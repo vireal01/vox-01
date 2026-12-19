@@ -377,9 +377,15 @@ function draw() {
   drawPhones();
 }
 
+function defaultEngineControls(engine) {
+  const values = defaults(engineFields(engine));
+  if (engine === "formant" && formantView === "compact") values.pitch_hz = 120;
+  return values;
+}
+
 function newState(engine, text) {
   return {
-    version: 1, engine, text, mode: "free", controls: defaults(engineFields(engine)),
+    version: 1, engine, text, mode: "free", controls: defaultEngineControls(engine),
     rhythm: defaults(schema.rhythm), phones: {},
   };
 }
@@ -518,7 +524,7 @@ async function start() {
     invalidate();
   };
   $("reset").onclick = () => {
-    state.controls = defaults(engineFields(state.engine));
+    state.controls = defaultEngineControls(state.engine);
     if (compactFormant()) applyCompact();
     state.rhythm = defaults(schema.rhythm);
     state.phones = {};

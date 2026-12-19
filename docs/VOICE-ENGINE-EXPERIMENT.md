@@ -98,6 +98,7 @@ No recorded banks are copied into this repository.
 ### Compact Formant preset search
 
 Formant opens in **Compact** with six sliders and a modifier selector.
+Pitch starts at 120 Hz and returns to 120 Hz when resetting Compact controls.
 **Randomize voice** varies mouthScale, throatScale, spectral tilt and
 voicing. Pitch and speedScale retain their current values. Mouth and throat
 usually move together, with occasional independent draws. Randomization sets

@@ -1328,6 +1328,9 @@ check verified that Randomize resets Modifier to None in Free and Rhythm
 while manual modifier selection remains available. `node --check tools/voice_lab/lab.js`
 also passed.
 
+A Node check verified a 120 Hz default for Compact Formant on startup and
+reset, along with preservation of explicit preset pitch values.
+
 **F1 gain experiment** — The macOS build applies the local normalization
 patch below `mouthScale = 1`. See [instrumented results](VOICE-ENGINE-EXPERIMENT.md#render-path-and-assets).
 `bash tools/voice_lab/start.sh --build-only` and the native five-engine smoke
