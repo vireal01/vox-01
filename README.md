@@ -189,8 +189,16 @@ target build or hardware run requires the evidence recorded there.
 ## Clock and metronome
 
 In the main menu choose Clock. Select BPM and turn the encoder to adjust
-40–240 BPM; press to return. Source offers Internal and External*, which
-currently uses the internal clock. Sync defaults to FREE (immediate playback).
+40–240 BPM for Internal; press to return. The first rising edge on Clock In
+asks **Switch to external clock?** Turn the encoder to choose and press to
+confirm. YES is highlighted initially. NO and the 15-second timeout keep
+the internal clock running. After either dismissal, a continued pulse train
+keeps the dialog closed. See the [clock architecture](docs/ARCHITECTURE.md#clock-and-metronome)
+for the inactivity interval and pulse resolution.
+
+Use Clock → Source to select Internal or External manually, then press to
+confirm. Trigger In behaves like the physical Trigger button in all Sync
+modes. Sync defaults to FREE (immediate playback).
 BEAT starts ordinary speech on the next beat.
 Select Metronome to toggle it on or off and set its volume. Hold the encoder
 to go back. The metronome is off by default and settings reset on reboot.

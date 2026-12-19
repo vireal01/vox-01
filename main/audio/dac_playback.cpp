@@ -28,16 +28,53 @@ std::atomic<std::uint32_t> playback_position{0};
 QueueHandle_t beat_events = nullptr;
 esp_timer_handle_t clock_timer = nullptr;
 musical_clock::Clock* clock_state = nullptr;
+QueueHandle_t clock_edges = nullptr;
+constexpr UBaseType_t kClockQueueLength = 32;
+musical_clock::ExternalClock external_clock(board::kExternalClockPpqn,
+                                            board::kExternalClockInactivityUs);
+std::atomic<unsigned> external_trains{0};
+std::atomic<int> external_bpm{0};
+
+struct ClockSelection {
+    musical_clock::Source source = musical_clock::Source::internal;
+    std::uint64_t since_us = 0;
+};
+ClockSelection clock_selection;
+portMUX_TYPE clock_selection_lock = portMUX_INITIALIZER_UNLOCKED;
+
+void queue_clock_edge(void* context)
+{
+    const auto timestamp = static_cast<std::uint64_t>(esp_timer_get_time());
+    BaseType_t wake = pdFALSE;
+    xQueueSendFromISR(static_cast<QueueHandle_t>(context), &timestamp, &wake);
+    if (wake) portYIELD_FROM_ISR();
+}
+
+void publish_beats(unsigned count, std::uint64_t latest)
+{
+    beats.fetch_add(count);
+    xQueueOverwrite(beat_events, &latest);
+}
 
 void tick_clock(void*)
 {
     const auto now = static_cast<std::uint64_t>(esp_timer_get_time());
     const auto bpm = static_cast<unsigned>(clock_bpm.load());
     const auto count = clock_state->advance(now, bpm);
-    if (count) {
-        beats.fetch_add(static_cast<unsigned>(count));
-        const auto latest = clock_state->last_beat_us(bpm);
-        xQueueOverwrite(beat_events, &latest);
+    portENTER_CRITICAL(&clock_selection_lock);
+    const auto selection = clock_selection;
+    portEXIT_CRITICAL(&clock_selection_lock);
+    const bool internal = selection.source == musical_clock::Source::internal;
+    if (internal && count && clock_state->last_beat_us(bpm) >= selection.since_us) {
+        publish_beats(static_cast<unsigned>(count), clock_state->last_beat_us(bpm));
+    }
+    for (UBaseType_t i = 0; i < kClockQueueLength; ++i) {
+        std::uint64_t edge;
+        if (xQueueReceive(clock_edges, &edge, 0) != pdTRUE) break;
+        const bool beat = external_clock.pulse(edge);
+        external_trains.store(external_clock.trains());
+        external_bpm.store(external_clock.bpm());
+        if (!internal && beat && edge >= selection.since_us) publish_beats(1, edge);
     }
 }
 
@@ -46,6 +83,12 @@ esp_err_t start_clock()
     if (clock_timer) return ESP_OK;
     beat_events = xQueueCreate(1, sizeof(std::uint64_t));
     if (!beat_events) return ESP_ERR_NO_MEM;
+    clock_edges = xQueueCreate(kClockQueueLength, sizeof(std::uint64_t));
+    if (!clock_edges) {
+        vQueueDelete(beat_events);
+        beat_events = nullptr;
+        return ESP_ERR_NO_MEM;
+    }
     static musical_clock::Clock clock(static_cast<std::uint64_t>(esp_timer_get_time()));
     clock_state = &clock;
     esp_timer_create_args_t args{};
@@ -57,6 +100,8 @@ esp_err_t start_clock()
     if (err != ESP_OK) {
         if (clock_timer) esp_timer_delete(clock_timer);
         clock_timer = nullptr;
+        vQueueDelete(clock_edges);
+        clock_edges = nullptr;
         vQueueDelete(beat_events);
         beat_events = nullptr;
     }
@@ -165,6 +210,22 @@ void dac_playback::configure_clock(int bpm, bool enabled, int volume)
 {
     clock_bpm.store(bpm); click_volume.store(volume); click_enabled.store(enabled);
 }
+
+esp_err_t dac_playback::connect_external_clock()
+{
+    if (!clock_edges) return ESP_ERR_INVALID_STATE;
+    return gpio_isr_handler_add(board::kExternalClock, queue_clock_edge, clock_edges);
+}
+
+void dac_playback::set_clock_source(musical_clock::Source source)
+{
+    portENTER_CRITICAL(&clock_selection_lock);
+    clock_selection = {source, static_cast<std::uint64_t>(esp_timer_get_time())};
+    portEXIT_CRITICAL(&clock_selection_lock);
+}
+
+unsigned dac_playback::external_clock_trains() { return external_trains.load(); }
+int dac_playback::external_clock_bpm() { return external_bpm.load(); }
 
 unsigned dac_playback::beat_count() { return beats.load(); }
 std::uint32_t dac_playback::played_sample_position() { return playback_position.load(std::memory_order_acquire); }

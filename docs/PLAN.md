@@ -602,8 +602,10 @@ Device acceptance for clock and rhythmic playback remains pending.
 PCM5102A playback and the two-entry prepared phrase FIFO are implemented;
 see the evidence above. Physical panel and preset checks passed as recorded
 above. Analog trigger-to-sound latency and retrigger behavior remain open.
-Speed/Chaos analog measurements also remain open. Analog volume and external
-Eurorack interfaces are outside the current hardware scope. The clock, metronome and trigger quantization implementations are recorded above; phrase-duration synchronization remains pending.
+Speed/Chaos analog measurements also remain open. The assembled prototype's
+conditioned Clock and Trigger inputs are covered below. Analog volume and
+CV remain outside this task. The clock, metronome and trigger quantization
+implementations are recorded above; phrase-duration synchronization remains pending.
 
 **Execution order and acceptance**
 
@@ -638,11 +640,11 @@ Eurorack interfaces are outside the current hardware scope. The clock, metronome
 5. **Rhythmic speech engine (MVP1) — local verification.** The owner
    approved the Formant/PSOLA scheduler for MVP1. See
    [verification and next action](#rhythm-scheduler--local-verification).
-6. **External clock (P1, hardware revision dependent) — separate design
-   approval.** Design and verify protected Clock In, edge timing, BPM filtering,
-   PPQN, Internal/External/Auto selection, lock and loss handling, fallback
-   and phase alignment. Verify against sequencers and measure jitter, latency
-   and drift. Keep the internal scheduling architecture extensible to this.
+6. **External clock and trigger (assembled prototype) — implementation,
+   device acceptance pending.** The owner approved conditioned Clock In and
+   Trigger In, explicit source confirmation, and integration with existing
+   playback and rhythmic scheduling. See
+   [verification and next action](#external-clock-and-trigger--device-verification-pending).
 
 **Engineering and verification** — Keep timing independent of OLED, text
 and synthesis; preserve the FIFO, PSRAM strategy and ongoing playback on
@@ -1220,6 +1222,60 @@ sent, panel controls ready and two prepared Pico phrases (32,512 and
   Check synthesis and playback timing and listen for audio dropouts.
 - Exercise Trigger, Repeat, rapid triggers, overlays and phrase preparation.
   Cycle Pico → Formant → PSOLA → Pico and verify the return to the menu.
+
+## External clock and trigger — device verification pending
+
+**Scope** — The assembled prototype's inputs use the shared Trigger handler
+and beat publisher. See [usage](../README.md#clock-and-metronome) and
+[clock architecture](ARCHITECTURE.md#clock-and-metronome).
+
+**Host** — With the macOS SDK C++ include directory as `SDK_CPP_HEADERS`,
+the following command passed for `clock_test`, `quantized_trigger_test`,
+`panel_controls_test`, `boot_button_test`, `potentiometer_test`,
+`wav_header_test` and `cmu_menu_test`.
+
+```sh
+c++ -isystem "$SDK_CPP_HEADERS" -std=c++20 -Wall -Wextra -Werror -I main "tests/$test_name.cpp" -o "/tmp/vox-external-$test_name"
+"/tmp/vox-external-$test_name"
+```
+
+The clock test covers pulse division, tempo changes, rearming, YES/NO,
+explicit confirmation and the timeout across timer wraparound. The panel
+test also passed with its expected Voice release event restored.
+The OLED character, topic selection and voice preset tests passed with the
+same compile flags and the linked OLED code and, for topic selection, the
+generated phrase tables and text implementation. The rhythm scheduler test
+passed with the pinned TinyTTSTools checkout:
+
+```sh
+c++ -isystem "$SDK_CPP_HEADERS" -std=c++20 -I main -isystem "$TOOLS/src" tests/rhythm_scheduler_test.cpp main/audio/{rhythm_scheduler,duration_profile,phoneme_sequence,experiment_tools}.cpp -o /tmp/vox-external-rhythm_scheduler_test
+/tmp/vox-external-rhythm_scheduler_test
+```
+
+With `VOX_CHARACTER_ASSET_DIR` set to the extracted Pico asset package,
+`PYTHONDONTWRITEBYTECODE=1 python3.12 -m unittest discover -s tests -v`
+passed 13 tests.
+
+**Target** — With ESP-IDF v5.5.1-dirty active, both
+`IDF_COMPONENT_MANAGER=0 ninja -C build/baseline` and
+`IDF_COMPONENT_MANAGER=0 ninja -C build/ttstools` exited 0 for ESP32-S3.
+Application images are 0x1de950 and 0x2010c0 bytes in the 3 MiB app partition.
+
+**Device and next action** — Device acceptance is pending. Flash the
+TinyTTSTools profile and use the panel and conditioned inputs to verify:
+
+- Test the physical and external Trigger independently. Hold Trigger In
+  HIGH and check for one request per rising edge. Test while playing,
+  while a phrase is pending and with an empty prepared bank.
+- Start in Internal and send a pulse to Clock In. Check the OLED and
+  confirm that the metronome keeps its internal tempo until pressing YES.
+  Repeat with NO and with a 15-second timeout. Keep the pulse train running
+  after each dismissal, then pause for at least 2 seconds and restart it.
+- Select External and compare metronome and BEAT/RHYTHM phrase onset with
+  the incoming clock, using two pulses per quarter note. Change the
+  external tempo and check newly prepared Formant/PSOLA phrases. Stop
+  and restart the pulses, return to Internal through Source, and check
+  the original menu and playback behavior.
 
 ## Future milestones
 

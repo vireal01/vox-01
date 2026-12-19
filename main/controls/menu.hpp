@@ -4,6 +4,7 @@
 #include <array>
 #include <optional>
 
+#include "audio/clock.hpp"
 #include "audio/rhythm_scheduler.hpp"
 
 #include "audio/voice_presets.hpp"
@@ -22,11 +23,24 @@ inline constexpr std::array kRhythmPatterns{
     voice_experiment::RhythmPattern::syllables, voice_experiment::RhythmPattern::sparse,
 };
 enum class MetronomeRow { enabled, volume };
+inline constexpr std::uint32_t kExternalPromptMs = 15'000;
 
 class Menu {
 public:
     bool handle(panel::Event event)
     {
+        if (external_prompt_) {
+            if (event == panel::Event::encoder_left) external_yes_ = true;
+            if (event == panel::Event::encoder_right) external_yes_ = false;
+            if (event == panel::Event::encoder_clicked) {
+                if (external_yes_) {
+                    source_ = musical_clock::Source::external;
+                    candidate_source_ = source_;
+                }
+                external_prompt_ = false;
+            }
+            return false;
+        }
         switch (event) {
         case panel::Event::encoder_left:
             rotate(-1);
@@ -53,6 +67,26 @@ public:
     }
 
     void open_main() { screen_ = Screen::main; }
+
+    void open_external_prompt(std::uint32_t now_ms)
+    {
+        external_prompt_ = true;
+        external_yes_ = true;
+        external_prompt_started_ms_ = now_ms;
+    }
+
+    void expire_external_prompt(std::uint32_t now_ms)
+    {
+        if (external_prompt_ && now_ms - external_prompt_started_ms_ >= kExternalPromptMs) {
+            external_prompt_ = false;
+        }
+    }
+
+    bool external_prompt() const { return external_prompt_; }
+    bool external_yes() const { return external_yes_; }
+    musical_clock::Source clock_source() const { return source_; }
+    musical_clock::Source candidate_source() const { return candidate_source_; }
+    void set_external_bpm(int bpm) { external_bpm_ = bpm; }
 
     Row row() const { return row_; }
     Screen screen() const { return screen_; }
@@ -87,7 +121,8 @@ public:
     ClockRow clock_row() const { return clock_row_; }
     MetronomeRow metronome_row() const { return metronome_row_; }
     int bpm() const { return bpm_; }
-    bool external() const { return external_; }
+    bool external() const { return source_ == musical_clock::Source::external; }
+    int active_bpm() const { return external() && external_bpm_ ? external_bpm_ : bpm_; }
     Sync sync() const { return sync_; }
     bool sync_beat() const { return sync_ != Sync::free; }
     int rhythm_beats() const { return 1 << length_index_; }
@@ -97,7 +132,7 @@ public:
     {
         if (sync_ != Sync::rhythm) return std::nullopt;
         return voice_experiment::RhythmConfig{
-            static_cast<std::uint16_t>(bpm_), static_cast<std::uint8_t>(rhythm_beats()),
+            static_cast<std::uint16_t>(active_bpm()), static_cast<std::uint8_t>(rhythm_beats()),
             static_cast<std::uint8_t>(4 >> grid_index_), kRhythmPatterns[pattern_index_], 0,
         };
     }
@@ -133,7 +168,9 @@ private:
             clock_row_ = static_cast<ClockRow>(std::clamp(static_cast<int>(clock_row_) + step, 0, static_cast<int>(ClockRow::metronome)));
             break;
         case Screen::bpm: bpm_ = std::clamp(bpm_ + step, 40, 240); break;
-        case Screen::source: external_ = !external_; break;
+        case Screen::source:
+            candidate_source_ = step < 0 ? musical_clock::Source::internal : musical_clock::Source::external;
+            break;
         case Screen::sync:
             sync_ = static_cast<Sync>((static_cast<int>(sync_) + step + 3) % 3);
             break;
@@ -170,15 +207,21 @@ private:
             }
             return false;
         case Screen::clock:
-            if (clock_row_ == ClockRow::source) screen_ = Screen::source;
-            else if (clock_row_ == ClockRow::bpm) screen_ = Screen::bpm;
+            if (clock_row_ == ClockRow::source) {
+                candidate_source_ = source_;
+                screen_ = Screen::source;
+            } else if (clock_row_ == ClockRow::bpm) screen_ = Screen::bpm;
             else if (clock_row_ == ClockRow::sync) screen_ = Screen::sync;
             else if (clock_row_ == ClockRow::length) screen_ = Screen::length;
             else if (clock_row_ == ClockRow::grid) screen_ = Screen::grid;
             else if (clock_row_ == ClockRow::pattern) screen_ = Screen::pattern;
             else if (clock_row_ == ClockRow::metronome) screen_ = Screen::metronome;
             return false;
-        case Screen::bpm: case Screen::source: case Screen::sync:
+        case Screen::source:
+            source_ = candidate_source_;
+            screen_ = Screen::clock;
+            return false;
+        case Screen::bpm: case Screen::sync:
         case Screen::length: case Screen::grid: case Screen::pattern:
             screen_ = Screen::clock;
             return false;
@@ -220,7 +263,12 @@ private:
     MetronomeRow metronome_row_ = MetronomeRow::enabled;
     int bpm_ = 120;
     int volume_ = 50;
-    bool external_ = false;
+    musical_clock::Source source_ = musical_clock::Source::internal;
+    musical_clock::Source candidate_source_ = musical_clock::Source::internal;
+    int external_bpm_ = 0;
+    bool external_prompt_ = false;
+    bool external_yes_ = true;
+    std::uint32_t external_prompt_started_ms_ = 0;
     Sync sync_ = Sync::free;
     int length_index_ = 2;
     int grid_index_ = 1;
