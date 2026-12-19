@@ -1261,8 +1261,22 @@ passed 13 tests.
 `IDF_COMPONENT_MANAGER=0 ninja -C build/ttstools` exited 0 for ESP32-S3.
 Application images are 0x1de950 and 0x2010c0 bytes in the 3 MiB app partition.
 
-**Device and next action** — Device acceptance is pending. Flash the
-TinyTTSTools profile and use the panel and conditioned inputs to verify:
+**Device** — Built commit `cd8bbdd` and flashed the TinyTTSTools app from
+`build/ttstools` with
+`python -m esptool --chip esp32s3 -p "$PORT" -b 460800 --before usb_reset --after watchdog_reset write_flash --verify @flash_app_args`.
+Esptool verified the flashed data. The USB startup log identified
+version `cd8bbdd`, reported the SH1106 responding at `0x3c` with the first
+frame sent, reported panel controls ready and showed one prepared Cyberpunk
+phrase (19,264 PCM frames). The I²C driver emitted its existing pull-up warning.
+
+**Pin swap trial** — The owner requested Clock In on GPIO 17 and Trigger In
+on GPIO 16. The TinyTTSTools target build and app-only flash commands above
+passed with the swapped board assignments. Esptool verified the flashed data.
+USB logs confirm the first OLED frame, panel initialization and one prepared
+Cyberpunk phrase (21,440 PCM frames). Image SHA-256:
+`5d8aa57de37297db0dde8ab0e24676b3513baed162f4122b6931719a9089084e`. The owner confirmed both external inputs worked on the assembled prototype.
+
+**Next action** — Use the panel and conditioned inputs to verify:
 
 - Test the physical and external Trigger independently. Hold Trigger In
   HIGH and check for one request per rising edge. Test while playing,

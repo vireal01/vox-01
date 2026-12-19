@@ -29,8 +29,8 @@ inline constexpr gpio_num_t kTriggerButton = GPIO_NUM_11;
 inline constexpr gpio_num_t kRepeatButton = GPIO_NUM_12;
 inline constexpr gpio_num_t kVoiceButton = GPIO_NUM_13;
 // Driven by the prototype's 3.3 V SN74HC14N outputs.
-inline constexpr gpio_num_t kExternalClock = GPIO_NUM_16;
-inline constexpr gpio_num_t kExternalTrigger = GPIO_NUM_17;
+inline constexpr gpio_num_t kExternalClock = GPIO_NUM_17;
+inline constexpr gpio_num_t kExternalTrigger = GPIO_NUM_16;
 // OP-XY SYNC8 emits eighth-note pulses.
 inline constexpr unsigned kExternalClockPpqn = 2;
 inline constexpr std::uint64_t kExternalClockInactivityUs = 2'000'000;

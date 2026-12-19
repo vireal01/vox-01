@@ -390,8 +390,8 @@ discards events older than 100 ms. Its continuously generated 16 kHz I²S
 stream mixes the metronome click with speech and saturates to PCM16. Callback,
 queue, DMA and analog output introduce timing latency; actual jitter and audio
 onset are not yet measured. BPM, click enable and volume use atomics.
-Clock In (GPIO 16) and Trigger In (GPIO 17) are driven by non-inverting
-3.3 V SN74HC14N outputs on the assembled prototype. The older DEV schematic
+The firmware expects conditioned Clock In on GPIO 17 and Trigger In on
+GPIO 16. The prototype uses non-inverting 3.3 V SN74HC14N outputs. The older DEV schematic
 labels these pins Reset and Voice. Neither pin is assigned to another
 peripheral in the current firmware. Rising-edge GPIO interrupts queue clock
 timestamps for the ESP timer task and the same panel event used by the
