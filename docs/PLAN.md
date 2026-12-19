@@ -1291,6 +1291,45 @@ Cyberpunk phrase (21,440 PCM frames). Image SHA-256:
   and restart the pulses, return to Internal through Source, and check
   the original menu and playback behavior.
 
+## Desktop Voice Lab — host renders verified
+
+This owner-approved voice-engine experiment runs independently of the
+current firmware and hardware work. The lab exposes Formant, PSOLA,
+PicoTTS, PhonemeVocoder and DiphoneVocoder in one browser. Ten named
+Formant candidates are available for auditioning. See the [startup
+command](../README.md#desktop-voice-lab) and [listening procedure and
+render times](VOICE-ENGINE-EXPERIMENT.md#desktop-voice-lab).
+
+**Host** — `bash tools/voice_lab/start.sh --build-only` compiled the native
+renderer against the pinned dependencies. With `VOX_PICO_DIR` set to the
+pinned checkout, `python3 tools/voice_lab/smoke.py build/voice-lab/render "$VOX_PICO_DIR/pico/lang"`
+passed all five engine renders, exact 32,000-frame Rhythm output for
+Formant and PSOLA, native control checks and fixed-pitch/duration timbre
+comparisons. Headless macOS Chrome exercised playback state for all five
+engines, same-phrase A/B, per-phone edits, exact JSON save/load and
+import/export, Rhythm WAV export, Stop and debounced preview. The
+`experiment_tools_test`, `experiment_stream_test`, `rhythm_scheduler_test`
+and `wav_header_test` C++20 tests built and ran with Apple Clang and
+`-O2 -Wall -Wextra -Werror`. `python3 -m unittest discover -s tests -v`
+passed 12 tests and skipped the asset-dependent test suite.
+
+**Target** — ESP-IDF v5.5.1 built the existing Pico/Formant/PSOLA profile,
+producing a 2,101,584-byte app, using the pinned Pico component checkout
+and TinyTTSTools:
+
+```sh
+IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B build/voice-lab-target \
+  -D "SDKCONFIG=$PWD/build/voice-lab-target/sdkconfig" \
+  -D COMPONENTS=main -D "EXTRA_COMPONENT_DIRS=$PICO_CHECKOUT" \
+  -D "VOX_TTS_TOOLS_DIR=$TOOLS" build
+```
+
+**Device** — No device was used. Audition the candidates at held pitch and
+duration and save the favorites. Use that comparison to choose whether
+discrete presets should replace continuous Voicing and which two
+expressive controls should be retained. Firmware engine selection and
+control mappings require a separate decision.
+
 ## Future milestones
 
 These are proposed scopes. Each needs explicit approval to become active.

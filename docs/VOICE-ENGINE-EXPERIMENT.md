@@ -8,6 +8,126 @@ exported device WAV comparison and full control verification remain open. A
 separate optional CMU SLT build is documented below, but the current three-mode
 Voice cycle does not select CMU.
 
+## Desktop Voice Lab
+
+Start the lab using the [macOS command](../README.md#desktop-voice-lab).
+`--port 8766` selects another loopback port if needed. Set
+`VOX_TTS_TOOLS_DIR` and `VOX_PICO_DIR` to reuse clean checkouts at the
+documented pins. Use `--build-only` when running the native checks without
+the browser. The server uses Python's standard library.
+
+1. Choose an engine, edit the phrase, and select **Render / Play**. The status
+   shows native render time and audio length. **Auto-preview** renders after
+   350 ms of inactivity. **Stop** pauses playback and cancels any pending
+   browser preview. **Play current** replays the WAV, including when a browser
+   blocks automatic playback. **Export WAV** downloads the current render.
+2. Select **Capture A**, change the engine or controls, render the same
+   phrase, and select **Capture B**. **Play A** and **Play B** audition the
+   captured PCM. Both captures are tied to the exact phrase.
+3. Save a named preset in this browser or export it to JSON for sharing and
+   backed-up storage. Version 1 stores exact control values, reference text,
+   engine, mode, BPM/grid/pattern settings and individual phoneme overrides.
+   Edits to the phrase or mode clear position-based overrides. To address
+   individual phones, select **Analyze phrase** and choose a numbered phone.
+   **Use phrase values** clears that phone's override.
+
+| Engine | Free | Rhythm |
+| --- | --- | --- |
+| Formant | All 42 native voice fields, plus pitch, speed, duration, gain, voicing, three F0 ratios and applicable modifiers per phoneme. | Same timbre and prosody path with scheduler-owned durations. |
+| PSOLA | Pitch, speed, duration, gain, voicing, F0 ratios and applicable modifiers on the pinned recorded phoneme bank. | Scheduler-owned durations. Voicing and F0 changes depend on phoneme voicing. |
+| PicoTTS | Pitch, rate and gain percentages using the firmware's prosody units. Up to 127 UTF-8 bytes of plain text. | Unavailable. Pico performs its own text analysis and timing. |
+| PhonemeVocoder | Whole sequence on the pinned 8 kHz phoneme bank. Crossfade enable/length, fade-out length, gain, speed, optional unit duration limit and rough unit resampling. | Unavailable. Independent F0 and per-phone scheduling are unavailable. |
+| DiphoneVocoder | Whole sequence on the pinned 8 kHz ADPCM diphone bank, with the same join, gain, speed, duration-limit and unit-resampling controls. | Unavailable. Independent F0 and per-phone scheduling are unavailable. |
+
+Explicit pitch replaces the Formant base F0, while stress, jitter, pitch
+declination, modifiers and contour ratios can still move the instantaneous
+F0. Set pitch to zero to use the engine's voice pitch. In Free, explicit
+duration supersedes rate for that phoneme. In Rhythm, the plan supersedes
+both speed controls and explicit duration. Timing-only modifiers are
+unavailable in Rhythm. The scheduler can reject a phrase that cannot fit
+the chosen grid and pattern. For the concatenative engines, speed alters
+unit length limits and silence, and recorded audio cannot be stretched
+past the available unit. Explicit unit duration supersedes speed. Unit
+resampling reads each recording at a ratio relative to a nominal 110 Hz
+reference, with the output length still governed by the unit limit and
+join heuristics. It can cut off material or hold the last sample.
+
+### Render path and assets
+
+The TinyTTSTools engines use the firmware adapter's English G2P. Formant
+synthesizes directly at 16 kHz. PSOLA and the concatenative engines
+duplicate the 8 kHz samples into the 16 kHz stream. The output is mono
+signed PCM16. Pico uses [the firmware's pinned
+core](https://github.com/DiUS/esp-picotts/tree/4ff043750e937587194a5cfc7c8b1bfe494183ae)
+and `en-US_ta.bin` / `en-US_lh0_sg.bin` via Pico's file loader. Pico
+runs with a fresh engine and its own text analysis in each process.
+Firmware-specific scheduling, buffer limits, FreeRTOS yields, seed
+sequence and compiler/runtime can affect comparisons. The host process
+holds up to 30 seconds of output.
+
+The laboratory executable links samples from the dependency checkout.
+No recorded banks are copied into this repository.
+
+- **PhonemeVocoder and PSOLA.** Both use the same MBROLA-derived ARPAbet
+  bank. See the recorded-sample terms under [Dependencies and
+  format](#dependencies-and-format).
+- **DiphoneVocoder.** The pinned host-only bank contains 1,600 encoded
+  units, totaling 994,560 bytes across its sample arrays before linker
+  overhead and decoding code. The pinned generation notes attribute the
+  current units to TinyTTS's synthesized unit pipeline, with some
+  single-take replacements. Review source voice/model terms and notices
+  before distributing the linked lab or its bank. The older MBROLA
+  generation instructions describe a separate pipeline.
+  [Pinned diphone generation notes](https://github.com/pschatzmann/TinyTTSTools/blob/99a190ddf5cdbb3e4b050b7f6a5e1a8c24f25cd1/setup/audio/diphones/README.md)
+- **PicoTTS.** Keep the pinned source and English resource notices with
+  any distribution.
+  [PicoTTS notice](https://github.com/DiUS/esp-picotts/blob/4ff043750e937587194a5cfc7c8b1bfe494183ae/pico/lib/NOTICE)
+
+### Audition and control decision
+
+The Formant menu contains ten named candidates from the pin, from Adult
+Male and Adult Female through Robotic, Stuffy Guy and Extra Terrestrial.
+Start with “The moon is blue.” Set phoneme pitch to 135 Hz and duration to
+90 ms in Free. Set jitter and pitch fall to zero, disable stress pitch and
+formant randomization, and keep the three F0 ratios at 1. Compare changes
+in mouth/throat, nasal processing, breathiness and spectral tilt with
+the same loudness and phoneme settings. Repeat in Rhythm at 120 BPM,
+four beats, eighth-note grid, Syllables. This holds the timing plan constant
+between voices. Free and Rhythm can have different absolute durations.
+
+Save the candidates you would use on a patch. Evaluate a discrete preset
+selector in place of the Voicing pot only after comparing the breadth and
+repeatability of the resulting voices. Pitch and rate are the initial pair
+to audition in Free. For a Rhythm-focused mapping, compare pitch and one
+continuous timbre control because the scheduler owns rate. Record favorites
+and audible tradeoffs before choosing a mapping or an engine for firmware.
+
+### Host measurements
+
+```sh
+python3 tools/voice_lab/smoke.py build/voice-lab/render "$VOX_PICO_DIR/pico/lang"
+```
+
+Use `build/voice-lab/esp-picotts/pico/lang` for the default checkout.
+Five renders per cell on an x86-64 Mac with “The moon is blue.” yielded
+these median native times. Timing includes voice setup, text analysis and
+synthesis, and excludes process startup, HTTP and playback.
+
+| Engine | Free | Rhythm |
+| --- | ---: | ---: |
+| Formant | 2.82 ms | 4.23 ms |
+| PSOLA | 2.22 ms | 2.46 ms |
+| PicoTTS | 11.63 ms | |
+| PhonemeVocoder | 0.85 ms | |
+| DiphoneVocoder | 16.12 ms | |
+
+The smoke test checks WAV format, control response and all ten candidates.
+With explicit pitch and fixed durations, changing mouth and throat alters
+the PCM with the same frame counts in Free and Rhythm. Changing Formant's
+base F0 or rate under those overrides leaves the fixed-test PCM equal.
+Both default Rhythm renders contain 32,000 frames. Audible character and
+preferred controls remain a listening decision.
+
 ## Dependencies and format
 
 The adapter was developed against these source revisions:

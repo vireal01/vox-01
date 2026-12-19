@@ -1,0 +1,474 @@
+"use strict";
+
+const $ = id => document.getElementById(id);
+const has = (object, key) => Object.hasOwn(object, key);
+const engines = {
+  formant: "Formant",
+  psola: "PSOLA",
+  pico: "PicoTTS",
+  phoneme: "PhonemeVocoder",
+  diphone: "DiphoneVocoder",
+};
+const notes = {
+  formant: "Formant and phoneme controls are available in Free and Rhythm.",
+  psola: "PSOLA uses recorded phonemes. Voicing and F0 controls act on voiced material. Modifiers depend on the target sound.",
+  pico: "Pico uses the pinned en-US voice. Rhythm and individual phoneme controls are unavailable. Limit 127 UTF-8 bytes.",
+  phoneme: "Whole phrase with recorded phonemes. Rhythm, independent F0 and individual phoneme controls are unavailable.",
+  diphone: "Whole phrase with recorded diphones. Rhythm, independent F0 and individual phoneme controls are unavailable.",
+};
+const labels = {
+  pitch_hz: "Pitch (Hz, 0 = voice)", speed: "Speed ×", duration_ms: "Duration (ms, 0 = auto)",
+  volume: "Gain ×", voicing: "Voicing ×", f0_start_ratio: "F0 start ×", f0_mid_ratio: "F0 middle ×",
+  f0_end_ratio: "F0 end ×", modifier: "Modifier",
+  crossfade: "Crossfade", crossfade_ms: "Crossfade (ms)", fadeout_ms: "Fade-out (ms)",
+  unit_pitch_hz: "Unit resampling (0 = native)", unit_duration_ms: "Unit limit (ms, 0 = auto)", pitch_percent: "Pitch (%)",
+  rate_percent: "Rate (%)", gain_percent: "Gain (%)", grid_ticks: "Grid", bpm: "BPM",
+};
+const choices = {
+  beats: [1, 2, 4, 8, 12, 16].map(value => [value, value]),
+  grid_ticks: [[1, "Sixteenth"], [2, "Eighth"], [4, "Quarter"]],
+  pattern: ["Words", "Syllables", "Whole", "Sparse"].map((name, value) => [value, name]),
+};
+const storageKey = "vox01.voiceLab.presets.v1";
+const audio = new Audio();
+const slots = {a: null, b: null};
+let schema, state, latest, renderRequest, phoneRequest, previewTimer, audioUrl;
+
+function status(message, error = false) {
+  $("status").textContent = message;
+  $("status").dataset.error = error;
+}
+
+function usesPhones(engine) {
+  return engine === "formant" || engine === "psola";
+}
+
+function engineFields(engine) {
+  if (engine === "formant") return [...schema.formant, ...schema.phone];
+  if (engine === "psola") return schema.phone;
+  return engine === "pico" ? schema.pico : schema.concat;
+}
+
+function defaults(fields) {
+  return Object.fromEntries(fields.map(field => [field.key, field.default]));
+}
+
+function snapshot() {
+  return structuredClone({...state, name: $("name").value.trim()});
+}
+
+function refreshButtons() {
+  $("wav").disabled = !latest;
+  $("play").disabled = !latest;
+  for (const slot of ["a", "b"]) {
+    $(`capture-${slot}`).disabled = !latest;
+    $(`play-${slot}`).disabled = !slots[slot] || slots[slot].text !== state.text;
+    $(`label-${slot}`).textContent = slots[slot]?.label || "";
+  }
+}
+
+function stopAudio() {
+  audio.pause();
+  audio.removeAttribute("src");
+  audio.load();
+  if (audioUrl) URL.revokeObjectURL(audioUrl);
+  audioUrl = null;
+}
+
+function cancelPreview() {
+  clearTimeout(previewTimer);
+  renderRequest?.abort();
+  renderRequest = null;
+  stopAudio();
+}
+
+function invalidate(preview = true) {
+  cancelPreview();
+  latest = null;
+  refreshButtons();
+  status("Ready to render");
+  if (preview && $("auto").checked && state.text.trim()) previewTimer = setTimeout(render, 350);
+}
+
+async function post(path, payload, signal) {
+  const response = await fetch(path, {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(payload), signal,
+  });
+  if (!response.ok) throw new Error((await response.json()).error);
+  return response;
+}
+
+async function play(blob, message) {
+  stopAudio();
+  const url = URL.createObjectURL(blob);
+  audioUrl = url;
+  audio.src = url;
+  try {
+    await audio.play();
+    if (url === audioUrl) status(message);
+  } catch (error) {
+    if (url === audioUrl) status(`${message} · Playback unavailable: ${error.message}`, true);
+  }
+}
+
+async function render() {
+  invalidate(false);
+  const preset = snapshot();
+  const request = new AbortController();
+  renderRequest = request;
+  status(`Rendering ${engines[preset.engine]}…`);
+  try {
+    const response = await post("/api/render", preset, request.signal);
+    const blob = await response.blob();
+    if (request !== renderRequest) return;
+    renderRequest = null;
+    const milliseconds = Number(response.headers.get("X-Render-Ms"));
+    const seconds = (blob.size - 44) / 32000;
+    const label = [preset.name, engines[preset.engine], preset.mode === "rhythm" ? "Rhythm" : "Free"]
+      .filter(Boolean).join(" · ");
+    latest = {blob, text: preset.text, label, name: preset.name || preset.engine};
+    refreshButtons();
+    await play(blob, `${label} · ${milliseconds.toFixed(1)} ms render · ${seconds.toFixed(2)} s audio`);
+  } catch (error) {
+    if (request === renderRequest) {
+      renderRequest = null;
+      status(error.message, true);
+    }
+  }
+}
+
+function download(blob, filename, extension) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${filename.replace(/[^\p{L}\p{N}_. -]/gu, "_")}.${extension}`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function optionList(select, entries) {
+  select.replaceChildren(...entries.map(([value, name]) => new Option(name, value)));
+}
+
+function selectOptions(key) {
+  if (key !== "modifier") return choices[key];
+  return schema.modifiers.flatMap((modifier, id) =>
+    modifier[state.engine] && (state.mode !== "rhythm" || modifier.rhythm) ? [[id, modifier.label]] : []);
+}
+
+function isDisabled(key, values) {
+  if (state.mode === "rhythm" && ["speed", "duration_ms", "speedScale"].includes(key)) return true;
+  if (key === "speed" && values.unit_duration_ms > 0) return true;
+  if (key === "baseF0" && values.pitch_hz > 0) return true;
+  if (key === "crossfade_ms" && values.crossfade === false) return true;
+  if (["formantRandomCents", "bandwidthRandomPct"].includes(key) && values.enableFormantRandom === false) return true;
+  if (/^nasalNotch/.test(key) && values.enableNasalNotch === false) return true;
+  return /^stressPitchRise/.test(key) && values.enableStressPitch === false;
+}
+
+function makeControls(container, fields, values, update, prefix) {
+  container.replaceChildren();
+  const groups = new Map();
+  const elements = [];
+  for (const field of fields) {
+    const {key, group, min, max, step} = field;
+    if (!groups.has(group)) {
+      const fieldset = document.createElement("fieldset");
+      const legend = document.createElement("legend");
+      legend.textContent = group;
+      fieldset.append(legend);
+      container.append(fieldset);
+      groups.set(group, fieldset);
+    }
+    const row = document.createElement("div");
+    row.className = "field";
+    const label = document.createElement("label");
+    label.htmlFor = `${prefix}-${key}`;
+    label.textContent = labels[key] || key;
+    row.append(label);
+
+    const options = selectOptions(key);
+    const input = document.createElement(options ? "select" : "input");
+    input.id = label.htmlFor;
+    const inputs = [input];
+    const change = value => {
+      values[key] = value;
+      update(key, value);
+      for (const [otherKey, otherInputs] of elements)
+        for (const other of otherInputs) other.disabled = isDisabled(otherKey, values);
+    };
+    if (options) {
+      optionList(input, options);
+      input.value = values[key];
+      input.onchange = () => change(Number(input.value));
+      row.append(input);
+    } else if (typeof field.default === "boolean") {
+      input.type = "checkbox";
+      input.checked = values[key];
+      input.onchange = () => change(input.checked);
+      row.append(input);
+    } else {
+      input.type = "range";
+      Object.assign(input, {min, max, step, value: values[key]});
+      const number = document.createElement("input");
+      number.type = "number";
+      Object.assign(number, {min, max, step: field.integral ? step : "any", value: values[key]});
+      number.setAttribute("aria-label", `${label.textContent} exact value`);
+      inputs.push(number);
+      input.oninput = () => {
+        number.value = input.value;
+        change(Number(input.value));
+      };
+      number.onchange = () => {
+        if (!number.value || !number.validity.valid) {
+          number.value = values[key];
+          return;
+        }
+        input.value = number.value;
+        change(Number(number.value));
+      };
+      row.append(input, number);
+    }
+    for (const element of inputs) element.disabled = isDisabled(key, values);
+    elements.push([key, inputs]);
+    groups.get(group).append(row);
+  }
+}
+
+function selectedPhone() {
+  return $("phone").value;
+}
+
+function drawPhones() {
+  const index = selectedPhone();
+  $("clear-phone").disabled = index === "" || !has(state.phones, index);
+  if (index === "") {
+    $("phone-fields").replaceChildren();
+    return;
+  }
+  const values = {...state.controls, ...state.phones[index]};
+  makeControls($("phone-fields"), schema.phone, values, (key, value) => {
+    state.phones[index] ??= {};
+    state.phones[index][key] = value;
+    $("clear-phone").disabled = false;
+    invalidate();
+  }, "individual");
+}
+
+function forgetAnalysis() {
+  phoneRequest?.abort();
+  phoneRequest = null;
+  optionList($("phone"), []);
+  $("phone").disabled = true;
+  $("phone-note").textContent = "Individual values override the corresponding phrase controls.";
+  drawPhones();
+}
+
+async function analyze() {
+  forgetAnalysis();
+  const request = new AbortController();
+  phoneRequest = request;
+  try {
+    const response = await post("/api/phones", snapshot(), request.signal);
+    const renderedPhones = await response.json();
+    if (phoneRequest !== request) return;
+    optionList($("phone"), renderedPhones.map((phone, index) => [index, `${index + 1} · ${phone}`]));
+    $("phone").disabled = !renderedPhones.length;
+    $("phone-note").textContent = renderedPhones.length
+      ? `${renderedPhones.length} phonemes. Individual values override the corresponding phrase controls.`
+      : "No phonemes found.";
+    drawPhones();
+  } catch (error) {
+    if (phoneRequest === request) status(error.message, true);
+  }
+}
+
+function draw() {
+  $("engine").value = state.engine;
+  $("mode").value = state.mode;
+  $("mode").disabled = !usesPhones(state.engine);
+  $("text").value = state.text;
+  $("engine-note").textContent = notes[state.engine];
+  $("factory-label").hidden = state.engine !== "formant";
+  $("factory").value = "";
+  $("phone-section").hidden = !usesPhones(state.engine);
+  $("control-note").textContent = usesPhones(state.engine)
+    ? (state.mode === "rhythm"
+      ? "The scheduler owns duration and rate. Explicit pitch overrides voice F0 for that phoneme."
+      : "Explicit duration overrides speed and speedScale. Explicit pitch overrides the voice's base F0.")
+    : state.engine === "pico" ? "100% matches the firmware defaults."
+      : "Speed changes unit limits and gaps. An explicit unit limit overrides speed. Unit resampling uses a nominal 110 Hz reference and can truncate or hold the recorded waveform.";
+  makeControls($("fields"), engineFields(state.engine), state.controls, () => {
+    drawPhones();
+    invalidate();
+  }, "control");
+  if (state.mode === "rhythm") {
+    const rhythm = document.createElement("div");
+    makeControls(rhythm, schema.rhythm, state.rhythm, () => invalidate(), "rhythm");
+    $("fields").prepend(...rhythm.children);
+  }
+  drawPhones();
+}
+
+function newState(engine, text) {
+  return {
+    version: 1, engine, text, mode: "free", controls: defaults(engineFields(engine)),
+    rhythm: defaults(schema.rhythm), phones: {},
+  };
+}
+
+function checkValues(values, fields, complete, engine, mode) {
+  if (!values || typeof values !== "object" || Array.isArray(values)) throw new Error("Invalid preset controls.");
+  const byKey = new Map(fields.map(field => [field.key, field]));
+  if (complete && Object.keys(values).length !== fields.length) throw new Error("Incomplete preset controls.");
+  for (const [key, value] of Object.entries(values)) {
+    const field = byKey.get(key);
+    const options = key === "modifier"
+      ? schema.modifiers.flatMap((modifier, id) =>
+        modifier[engine] && (mode !== "rhythm" || modifier.rhythm) ? [[id]] : [])
+      : choices[key];
+    if (!field || typeof value !== typeof field.default ||
+        (typeof value === "number" && (!Number.isFinite(value) || value < field.min || value > field.max ||
+        (field.integral && (!Number.isInteger(value) || (value - field.min) % field.step !== 0)) ||
+        (options && !options.some(([choice]) => choice === value))))) {
+      throw new Error(`Invalid preset control: ${key}`);
+    }
+  }
+}
+
+function loadPreset(preset) {
+  if (!preset || preset.version !== 1 || !has(engines, preset.engine) ||
+      !["free", "rhythm"].includes(preset.mode) ||
+      (preset.mode === "rhythm" && !usesPhones(preset.engine)) ||
+      typeof preset.text !== "string" || preset.text.length > 511 || preset.text.includes("\0") ||
+      typeof preset.name !== "string" || preset.name.length > 80) throw new Error("Invalid version 1 preset.");
+  checkValues(preset.controls, engineFields(preset.engine), true, preset.engine, preset.mode);
+  checkValues(preset.rhythm, schema.rhythm, true, preset.engine, preset.mode);
+  if (!preset.phones || typeof preset.phones !== "object" || Array.isArray(preset.phones) ||
+      Object.keys(preset.phones).length > 256 ||
+      (!usesPhones(preset.engine) && Object.keys(preset.phones).length)) throw new Error("Invalid phoneme overrides.");
+  for (const [index, values] of Object.entries(preset.phones)) {
+    if (!/^(0|[1-9][0-9]{0,2})$/.test(index)) throw new Error("Invalid phoneme index.");
+    checkValues(values, schema.phone, false, preset.engine, preset.mode);
+  }
+  state = structuredClone(preset);
+  $("name").value = preset.name;
+  forgetAnalysis();
+  draw();
+  invalidate();
+}
+
+function savedPresets() {
+  return JSON.parse(localStorage.getItem(storageKey) || "[]");
+}
+
+function refreshSaved(selected = "") {
+  optionList($("saved"), [["", "Choose preset"], ...savedPresets().map(item => [item.name, item.name])]);
+  $("saved").value = selected;
+}
+
+function report(action) {
+  return async () => {
+    try { await action(); }
+    catch (error) { status(error.message, true); }
+  };
+}
+
+async function start() {
+  const response = await fetch("/api/schema");
+  if (!response.ok) throw new Error("Could not load native controls.");
+  schema = await response.json();
+  state = newState("formant", $("text").value);
+  optionList($("factory"), [["", "Choose voice"], ...Object.keys(schema.presets).map(name => [name, name])]);
+  refreshSaved();
+  draw();
+  refreshButtons();
+  status("Ready to render");
+
+  $("engine").onchange = () => {
+    state = newState($("engine").value, state.text);
+    $("name").value = "";
+    forgetAnalysis();
+    draw();
+    invalidate();
+  };
+  $("mode").onchange = () => {
+    state.mode = $("mode").value;
+    if (state.mode === "rhythm" && !schema.modifiers[state.controls.modifier].rhythm) {
+      state.controls.modifier = 0;
+    }
+    state.phones = {};
+    forgetAnalysis();
+    draw();
+    invalidate();
+  };
+  $("text").oninput = () => {
+    state.text = $("text").value;
+    state.phones = {};
+    forgetAnalysis();
+    invalidate();
+  };
+  $("auto").onchange = () => { if (!$("auto").checked) clearTimeout(previewTimer); };
+  $("render").onclick = render;
+  $("play").onclick = () => {
+    cancelPreview();
+    play(latest.blob, latest.label);
+  };
+  $("stop").onclick = () => { cancelPreview(); status("Stopped"); };
+  $("wav").onclick = () => download(latest.blob, latest.name, "wav");
+  for (const slot of ["a", "b"]) {
+    $(`capture-${slot}`).onclick = () => { slots[slot] = latest; refreshButtons(); };
+    $(`play-${slot}`).onclick = () => {
+      cancelPreview();
+      play(slots[slot].blob, `${slot.toUpperCase()} · ${slots[slot].label}`);
+    };
+  }
+  $("factory").onchange = () => {
+    const name = $("factory").value;
+    if (!name) return;
+    Object.assign(state.controls, schema.presets[name]);
+    $("name").value = name;
+    draw();
+    invalidate();
+  };
+  $("reset").onclick = () => {
+    state.controls = defaults(engineFields(state.engine));
+    state.rhythm = defaults(schema.rhythm);
+    state.phones = {};
+    $("name").value = "";
+    draw();
+    invalidate();
+  };
+  $("save").onclick = report(() => {
+    const preset = snapshot();
+    if (!preset.name) throw new Error("Name the preset before saving.");
+    const saved = savedPresets().filter(item => item.name !== preset.name);
+    saved.push(preset);
+    localStorage.setItem(storageKey, JSON.stringify(saved));
+    refreshSaved(preset.name);
+    status(`Saved ${preset.name}`);
+  });
+  $("load").onclick = report(() => {
+    const preset = savedPresets().find(item => item.name === $("saved").value);
+    if (preset) loadPreset(preset);
+  });
+  $("export").onclick = () => {
+    const preset = snapshot();
+    download(new Blob([JSON.stringify(preset, null, 2) + "\n"], {type: "application/json"}),
+             preset.name || preset.engine, "json");
+  };
+  $("import").onclick = () => $("file").click();
+  $("file").onchange = report(async () => {
+    const file = $("file").files[0];
+    $("file").value = "";
+    if (!file) return;
+    if (file.size > 64 * 1024) throw new Error("Preset must be at most 64 KiB.");
+    loadPreset(JSON.parse(await file.text()));
+  });
+  $("analyze").onclick = analyze;
+  $("phone").onchange = drawPhones;
+  $("clear-phone").onclick = () => { delete state.phones[selectedPhone()]; drawPhones(); invalidate(); };
+}
+
+start().catch(error => status(error.message, true));

@@ -3,6 +3,17 @@
 This document owns the technical design. [CONCEPT.md](CONCEPT.md) owns musical
 behavior and [PLAN.md](PLAN.md) tracks implementation and verification.
 
+## Desktop Voice Lab
+
+[`tools/voice_lab/`](../tools/voice_lab) contains an HTML/JS client, loopback
+Python server and native C++ render CLI. The server validates version 1
+preset requests and starts a bounded renderer process. The CLI supplies the
+UI's control schema and defaults, reuses `experiment_tools`, G2P, the rhythm
+scheduler and the WAV header from `main/`, and calls Pico's pinned C core
+with file-based English resources. The host CLI owns the diphone bank.
+The [experiment guide](VOICE-ENGINE-EXPERIMENT.md#desktop-voice-lab) describes
+engine differences and the audition procedure.
+
 ## Firmware today
 
 The ESP-IDF project lives at the repository root. One native C++ component
@@ -255,7 +266,7 @@ when comparisons require them.
 
 ### Future standalone architecture
 
-Replace remote phrase preparation with embedded generation, embedded TTS, and/or embedded DSP as justified by tests. Preserve the same conceptual `PreparedPhrase` contract and playback pipeline. Desktop and firmware use separate native implementations; shared concepts do not imply shared source code across Python and C++.
+Replace remote phrase preparation with embedded generation, embedded TTS, and/or embedded DSP as justified by tests. Preserve the same conceptual `PreparedPhrase` contract and playback pipeline. The Desktop Voice Lab shares the native DSP and G2P sources described above. The phrase-preparation applications run independently.
 
 ### Growth of the source tree
 

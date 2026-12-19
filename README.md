@@ -114,6 +114,19 @@ idf.py -p /dev/cu.YOUR_BOARD_PORT flash monitor
 Leave BOOT released for a normal reset. If automatic flashing fails, hold
 BOOT, tap EN/RESET, release BOOT, then retry flashing.
 
+## Desktop Voice Lab
+
+On macOS, with Xcode Command Line Tools, Git and Python 3 installed:
+
+```sh
+bash tools/voice_lab/start.sh
+```
+
+Open the loopback URL printed by the server, normally
+`http://127.0.0.1:8765`. The first run downloads the pinned engines and
+resources into the ignored build directory. See the [Voice Lab controls and
+listening procedure](docs/VOICE-ENGINE-EXPERIMENT.md#desktop-voice-lab).
+
 ## Render a phrase and retrieve the WAV
 
 If you are upgrading an M0 checkout, back up `sdkconfig` and rerun
