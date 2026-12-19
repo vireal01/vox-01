@@ -1322,6 +1322,11 @@ A Node check verified that Compact saves breathiness at 0.047 across 30
 random draws, Advanced retains its native default, and the native CLI
 renders Formant with the fixed value. The change is browser-side.
 
+A targeted Node check of the Compact randomizer passed for both linked and
+independent resonance draws, preserving Pitch and speedScale and restricting
+Rhythm modifiers to the supported set. `node --check tools/voice_lab/lab.js`
+also passed.
+
 **Target** — ESP-IDF v5.5.1 built the existing Pico/Formant/PSOLA profile,
 producing a 2,101,584-byte app, using the pinned Pico component checkout
 and TinyTTSTools:

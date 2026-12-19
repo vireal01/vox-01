@@ -86,8 +86,10 @@ No recorded banks are copied into this repository.
 ### Compact Formant preset search
 
 Formant opens in **Compact** with six sliders and a modifier selector.
-**Randomize voice** draws values from their slider ranges, using 65–400 Hz
-for pitch and modifiers supported by the active mode. Auto-preview auditions
+**Randomize voice** varies mouthScale, throatScale, spectral tilt, voicing
+and the modifier. Pitch and speedScale retain their current values. Mouth
+and throat usually move together, with occasional independent draws. The
+modifier is selected from those supported by the active mode. Auto-preview auditions
 each draw when enabled. Save or export a draw to keep its exact values.
 Compact fixes F4 on, breathiness at 0.047, and overlap, jitter and shimmer
 at zero. Other hidden fields use native defaults. Entering Compact resets hidden settings and

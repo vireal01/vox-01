@@ -52,17 +52,19 @@ function applyCompact() {
 
 function randomizeVoice() {
   const fields = engineFields("formant");
-  for (const key of compactKeys) {
-    if (key === "modifier") {
-      const options = selectOptions(key);
-      state.controls[key] = options[Math.floor(Math.random() * options.length)][0];
-      continue;
-    }
+  // Usually move both formants together, with occasional independent draws.
+  const linkResonances = Math.random() < 0.8;
+  const mouth = Math.random();
+  const throat = linkResonances ? Math.max(0, Math.min(1, mouth + (Math.random() - 0.5) * 0.25))
+    : Math.random();
+  const draws = {mouthScale: mouth, throatScale: throat, spectralTilt: Math.random(), voicing: Math.random()};
+  for (const [key, position] of Object.entries(draws)) {
     const {min, max, step} = fields.find(field => field.key === key);
-    const lower = key === "pitch_hz" ? 65 : min;
-    const steps = Math.round((max - lower) / step);
-    state.controls[key] = Number((lower + Math.floor(Math.random() * (steps + 1)) * step).toFixed(4));
+    const steps = Math.round((max - min) / step);
+    state.controls[key] = Number((min + Math.round(position * steps) * step).toFixed(4));
   }
+  const modifiers = selectOptions("modifier");
+  state.controls.modifier = modifiers[Math.floor(Math.random() * modifiers.length)][0];
   $("name").value = "";
   draw();
   invalidate();
