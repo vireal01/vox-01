@@ -1323,8 +1323,9 @@ random draws, Advanced retains its native default, and the native CLI
 renders Formant with the fixed value. The change is browser-side.
 
 A targeted Node check of the Compact randomizer passed for both linked and
-independent resonance draws, preserving Pitch and speedScale and restricting
-Rhythm modifiers to the supported set. `node --check tools/voice_lab/lab.js`
+independent resonance draws and preserved Pitch and speedScale. A follow-up
+check verified that Randomize resets Modifier to None in Free and Rhythm
+while manual modifier selection remains available. `node --check tools/voice_lab/lab.js`
 also passed.
 
 **Target** — ESP-IDF v5.5.1 built the existing Pico/Formant/PSOLA profile,

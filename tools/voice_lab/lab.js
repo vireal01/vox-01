@@ -63,8 +63,7 @@ function randomizeVoice() {
     const steps = Math.round((max - min) / step);
     state.controls[key] = Number((min + Math.round(position * steps) * step).toFixed(4));
   }
-  const modifiers = selectOptions("modifier");
-  state.controls.modifier = modifiers[Math.floor(Math.random() * modifiers.length)][0];
+  state.controls.modifier = 0;
   $("name").value = "";
   draw();
   invalidate();
