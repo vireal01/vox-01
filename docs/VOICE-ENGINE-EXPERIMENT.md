@@ -83,6 +83,22 @@ No recorded banks are copied into this repository.
   any distribution.
   [PicoTTS notice](https://github.com/DiUS/esp-picotts/blob/4ff043750e937587194a5cfc7c8b1bfe494183ae/pico/lib/NOTICE)
 
+### Compact Formant preset search
+
+Formant opens in **Compact** with seven sliders and a modifier selector.
+**Randomize voice** draws values from their slider ranges, using 65–400 Hz
+for pitch and modifiers supported by the active mode. Auto-preview auditions
+each draw when enabled. Save or export a draw to keep its exact values.
+Compact fixes F4 on and sets overlap, jitter and shimmer to zero. Other
+hidden fields use native defaults. Entering Compact resets hidden settings and
+clears individual phoneme overrides. In Rhythm, the scheduler owns timing
+and speedScale has no audible effect.
+
+Choose **Advanced** to edit the full Formant configuration and individual
+phonemes. Presets with custom hidden values or phoneme overrides open in
+Advanced to preserve their settings. Use Advanced for the fixed-duration
+audition procedure below.
+
 ### Audition and control decision
 
 The Formant menu contains ten named candidates from the pin, from Adult

@@ -1313,6 +1313,13 @@ and `wav_header_test` C++20 tests built and ran with Apple Clang and
 `-O2 -Wall -Wextra -Werror`. `python3 -m unittest discover -s tests -v`
 passed 12 tests and skipped the asset-dependent test suite.
 
+**Compact Formant** — The browser opens Formant with seven sliders and one
+modifier selector. `node --check tools/voice_lab/lab.js` passed. A headless
+Chrome check verified the control count, fixed/default values across random
+draws, auto-preview, exact local save/load, a 32,000-frame Rhythm render
+and preservation of custom settings when loading an Advanced preset.
+This change affects only the browser and documentation.
+
 **Target** — ESP-IDF v5.5.1 built the existing Pico/Formant/PSOLA profile,
 producing a 2,101,584-byte app, using the pinned Pico component checkout
 and TinyTTSTools:

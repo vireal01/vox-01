@@ -29,6 +29,45 @@ const choices = {
   grid_ticks: [[1, "Sixteenth"], [2, "Eighth"], [4, "Quarter"]],
   pattern: ["Words", "Syllables", "Whole", "Sparse"].map((name, value) => [value, name]),
 };
+const compactKeys = ["pitch_hz", "mouthScale", "throatScale", "breathiness",
+  "spectralTilt", "voicing", "speedScale", "modifier"];
+const compactFixed = {enableF4: true, overlapMs: 0, jitterPct: 0, shimmerPct: 0};
+let formantView = "compact";
+
+function compactFormant() {
+  return state.engine === "formant" && formantView === "compact";
+}
+
+function compactControls(controls) {
+  const values = {...defaults(engineFields("formant")), ...compactFixed};
+  for (const key of compactKeys) values[key] = controls[key];
+  return values;
+}
+
+function applyCompact() {
+  state.controls = compactControls(state.controls);
+  state.phones = {};
+  forgetAnalysis();
+}
+
+function randomizeVoice() {
+  const fields = engineFields("formant");
+  for (const key of compactKeys) {
+    if (key === "modifier") {
+      const options = selectOptions(key);
+      state.controls[key] = options[Math.floor(Math.random() * options.length)][0];
+      continue;
+    }
+    const {min, max, step} = fields.find(field => field.key === key);
+    const lower = key === "pitch_hz" ? 65 : min;
+    const steps = Math.round((max - lower) / step);
+    state.controls[key] = Number((lower + Math.floor(Math.random() * (steps + 1)) * step).toFixed(4));
+  }
+  $("name").value = "";
+  draw();
+  invalidate();
+}
+
 const storageKey = "vox01.voiceLab.presets.v1";
 const audio = new Audio();
 const slots = {a: null, b: null};
@@ -167,7 +206,7 @@ function isDisabled(key, values) {
   return /^stressPitchRise/.test(key) && values.enableStressPitch === false;
 }
 
-function makeControls(container, fields, values, update, prefix) {
+function makeControls(container, fields, values, update, prefix, sliderOnly = false) {
   container.replaceChildren();
   const groups = new Map();
   const elements = [];
@@ -211,6 +250,20 @@ function makeControls(container, fields, values, update, prefix) {
     } else {
       input.type = "range";
       Object.assign(input, {min, max, step, value: values[key]});
+      if (sliderOnly) {
+        const output = document.createElement("output");
+        output.htmlFor = input.id;
+        output.value = values[key];
+        input.oninput = () => {
+          output.value = input.value;
+          change(Number(input.value));
+        };
+        row.append(input, output);
+        input.disabled = isDisabled(key, values);
+        elements.push([key, inputs]);
+        groups.get(group).append(row);
+        continue;
+      }
       const number = document.createElement("input");
       number.type = "number";
       Object.assign(number, {min, max, step: field.integral ? step : "any", value: values[key]});
@@ -292,17 +345,29 @@ function draw() {
   $("engine-note").textContent = notes[state.engine];
   $("factory-label").hidden = state.engine !== "formant";
   $("factory").value = "";
-  $("phone-section").hidden = !usesPhones(state.engine);
+  const compact = compactFormant();
+  $("formant-mode").hidden = state.engine !== "formant";
+  $("formant-view").value = formantView;
+  $("randomize").hidden = !compact;
+  $("phone-section").hidden = compact || !usesPhones(state.engine);
   $("control-note").textContent = usesPhones(state.engine)
     ? (state.mode === "rhythm"
       ? "The scheduler owns duration and rate. Explicit pitch overrides voice F0 for that phoneme."
       : "Explicit duration overrides speed and speedScale. Explicit pitch overrides the voice's base F0.")
     : state.engine === "pico" ? "100% matches the firmware defaults."
       : "Speed changes unit limits and gaps. An explicit unit limit overrides speed. Unit resampling uses a nominal 110 Hz reference and can truncate or hold the recorded waveform.";
-  makeControls($("fields"), engineFields(state.engine), state.controls, () => {
+  if (compact) {
+    $("control-note").textContent = "F4 on. Overlap, jitter and shimmer are zero. Other controls use defaults."
+      + (state.mode === "rhythm" ? " The scheduler controls timing, so speedScale is inactive." : "");
+  }
+  const fields = engineFields(state.engine);
+  const visible = compact
+    ? compactKeys.map(key => ({...fields.find(field => field.key === key), group: "Voice"}))
+    : fields;
+  makeControls($("fields"), visible, state.controls, () => {
     drawPhones();
     invalidate();
-  }, "control");
+  }, "control", compact);
   if (state.mode === "rhythm") {
     const rhythm = document.createElement("div");
     makeControls(rhythm, schema.rhythm, state.rhythm, () => invalidate(), "rhythm");
@@ -353,6 +418,11 @@ function loadPreset(preset) {
     checkValues(values, schema.phone, false, preset.engine, preset.mode);
   }
   state = structuredClone(preset);
+  if (state.engine === "formant") {
+    const compact = compactControls(state.controls);
+    const matches = Object.entries(compact).every(([key, value]) => state.controls[key] === value);
+    formantView = matches && !Object.keys(state.phones).length ? "compact" : "advanced";
+  }
   $("name").value = preset.name;
   forgetAnalysis();
   draw();
@@ -380,6 +450,7 @@ async function start() {
   if (!response.ok) throw new Error("Could not load native controls.");
   schema = await response.json();
   state = newState("formant", $("text").value);
+  applyCompact();
   optionList($("factory"), [["", "Choose voice"], ...Object.keys(schema.presets).map(name => [name, name])]);
   refreshSaved();
   draw();
@@ -388,11 +459,19 @@ async function start() {
 
   $("engine").onchange = () => {
     state = newState($("engine").value, state.text);
+    if (compactFormant()) applyCompact();
     $("name").value = "";
     forgetAnalysis();
     draw();
     invalidate();
   };
+  $("formant-view").onchange = () => {
+    formantView = $("formant-view").value;
+    if (compactFormant()) applyCompact();
+    draw();
+    invalidate();
+  };
+  $("randomize").onclick = randomizeVoice;
   $("mode").onchange = () => {
     state.mode = $("mode").value;
     if (state.mode === "rhythm" && !schema.modifiers[state.controls.modifier].rhythm) {
@@ -427,13 +506,19 @@ async function start() {
   $("factory").onchange = () => {
     const name = $("factory").value;
     if (!name) return;
-    Object.assign(state.controls, schema.presets[name]);
+    const voice = schema.presets[name];
+    Object.assign(state.controls, voice);
+    if (compactFormant()) {
+      state.controls.pitch_hz = voice.baseF0;
+      applyCompact();
+    }
     $("name").value = name;
     draw();
     invalidate();
   };
   $("reset").onclick = () => {
     state.controls = defaults(engineFields(state.engine));
+    if (compactFormant()) applyCompact();
     state.rhythm = defaults(schema.rhythm);
     state.phones = {};
     $("name").value = "";
