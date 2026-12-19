@@ -1338,6 +1338,15 @@ check passed. Diagnostic PCM at 135 Hz matched the pinned original at
 scales 1.0 and 1.3 and differed at 0.50 and 0.65. This build used the desktop
 patch. Device and listening checks remain open.
 
+**Low-scale peak control** — The desktop F1 patch now scales each low-F1
+phoneme before PCM conversion and limits the final gain from the measured
+peak. The five-engine native smoke check passed after
+`bash tools/voice_lab/start.sh --build-only`. An 81-render matrix across
+three phrases, pitches, low mouthScale values and spectral tilts returned
+no full-scale PCM samples. PCM at 1.0 and 1.3 matched the original pin.
+The live server returned the rebuilt renderer's WAV. Audible evaluation
+remains open.
+
 **Target** — ESP-IDF v5.5.1 built the existing Pico/Formant/PSOLA profile,
 producing a 2,101,584-byte app, using the pinned Pico component checkout
 and TinyTTSTools:

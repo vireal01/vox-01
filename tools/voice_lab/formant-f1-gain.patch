@@ -1,6 +1,14 @@
 --- a/TinyTTSTools/Vocoder/FormantVocoder.h
 +++ b/TinyTTSTools/Vocoder/FormantVocoder.h
-@@ -298,6 +298,22 @@
+@@ -107,6 +107,7 @@
+   float noisePhase_;  // Phase for noise generation
+   size_t maxSamples_;
+   std::vector<int16_t> audioBuffer_;  // Reusable buffer
++  std::vector<float> mouthSamples_;  // Float staging for low-F1 peak control
+
+   // Formant smoothing for natural transitions
+   float lastF1_, lastF2_, lastF3_;
+@@ -298,6 +299,22 @@
      filter.b0 =
          1.0f -
          r;  // energy normalization keeping level stable across bandwidths
@@ -23,7 +31,7 @@
    }
 
    /// Apply formant filter and return processed sample
-@@ -428,7 +444,7 @@
+@@ -428,7 +445,7 @@
      // comment on PhonemeSynthesisContext) so filters start from wherever
      // the previous phoneme left off, and synthesizeSamples() glides them
      // toward `params` over the attack window instead of snapping.
@@ -32,7 +40,17 @@
      configureFormantFilter(f2Filter_, lastF2_, params.bw2);
      configureFormantFilter(f3Filter_, lastF3_, params.bw3);
      if (cfg_.enableF4) {
-@@ -542,7 +558,7 @@
+@@ -497,6 +514,9 @@
+
+   /// Generate all samples for current phoneme into audio buffer
+   void synthesizeSamples(PhonemeSynthesisContext& ctx) {
++    const bool preservePeaks = cfg_.mouthScale < 1.0f;
++    float peak = 1.0f;
++    if (preservePeaks) mouthSamples_.resize(ctx.numSamples);
+     size_t overlapSamples =
+         static_cast<size_t>((cfg_.overlapMs / 1000.0f) * sampleRate_);
+     if (overlapSamples > ctx.numSamples / 2)
+@@ -542,7 +562,7 @@
        lastF3_ = formantSmoothingFactor_ * lastF3_ +
                  (1.0f - formantSmoothingFactor_) * tf3;
        if ((i & 31) == 0) {
@@ -41,3 +59,40 @@
          configureFormantFilter(f2Filter_, lastF2_, ctx.params.bw2);
          configureFormantFilter(f3Filter_, lastF3_, ctx.params.bw3);
        }
+@@ -619,9 +639,21 @@
+       sample *= envelope;
+       finalizeSampleNasalLP(sample, ctx.flags.nasal);
+       applyDeEsserIfNeeded(sample, ctx.flags);
++      if (preservePeaks) {
++        mouthSamples_[i] = sample;
++        peak = fmaxf(peak, fabsf(sample));
++        continue;
++      }
+       if (sample > 1.0f) sample = 1.0f - 0.5f * (sample - 1.0f);
+       if (sample < -1.0f) sample = -1.0f - 0.5f * (sample + 1.0f);
+       audioBuffer_[i] = (int16_t)(sample * 15000.0f);
++    }
++    if (preservePeaks) {
++      // Attenuate the whole phoneme equally before conversion. This preserves
++      // its waveform and leaves headroom for stress and RMS gains.
++      const float gain = 14500.0f / peak;
++      for (size_t i = 0; i < ctx.numSamples; ++i)
++        audioBuffer_[i] = static_cast<int16_t>(mouthSamples_[i] * gain);
+     }
+   }
+
+@@ -738,6 +770,14 @@
+   /// the optional per-call PhonemeSynthesisParams::volume override)
+   void applyVolumeFactor(size_t numSamples, float callVolume = 1.0f) {
+     float gain = volumeFactor_ * callVolume;
++    if (cfg_.mouthScale < 1.0f) {
++      int peak = 1;
++      for (size_t i = 0; i < numSamples; ++i) {
++        const int magnitude = std::abs(static_cast<int>(audioBuffer_[i]));
++        if (magnitude > peak) peak = magnitude;
++      }
++      gain = fminf(gain, 32766.0f / peak);
++    }
+     for (size_t i = 0; i < numSamples; ++i) {
+       int32_t v = (int32_t)(gain * audioBuffer_[i]);
+       if (v > 32767)
