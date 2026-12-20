@@ -141,19 +141,25 @@ def handler_for(renderer, resources, schema, processing):
                     raise ValueError("Request body must be between 1 byte and 64 KiB.")
                 payload = json.loads(self.rfile.read(size))
                 engine, mode, text, arguments = render_arguments(payload, generating=command == "generate")
-                effect = "none"
-                effect_values = {}
+                stages = []
                 speech_values = {}
                 paired = False
                 if command == "render":
-                    dsp = payload.get("dsp", {"effect": "none", "controls": {}})
-                    if not isinstance(dsp, dict) or not isinstance(dsp.get("effect"), str):
+                    dsp = payload.get("dsp", [])
+                    if isinstance(dsp, dict):
+                        dsp = [dsp]
+                    if not isinstance(dsp, list):
                         raise ValueError("Invalid DSP configuration.")
-                    effect = dsp["effect"]
-                    if effect not in processing.effects:
-                        raise ValueError("Unknown DSP effect.")
-                    effect_values = processing.values(processing.effects[effect], dsp.get("controls", {}))
-                    paired = payload.get("includeDry") is True and effect != "none"
+                    for stage in dsp:
+                        if not isinstance(stage, dict) or not isinstance(stage.get("effect"), str):
+                            raise ValueError("Invalid DSP stage.")
+                        effect = stage["effect"]
+                        if effect not in processing.effects:
+                            raise ValueError("Unknown DSP effect.")
+                        values = processing.values(processing.effects[effect], stage.get("controls", {}))
+                        if effect != "none":
+                            stages.append((effect, values))
+                    paired = payload.get("includeDry") is True and bool(stages)
                     if engine == "espeak":
                         speech_values = processing.values(processing.speech, payload.get("controls", {}))
                 if command == "phones" and engine == "espeak":
@@ -191,8 +197,10 @@ def handler_for(renderer, resources, schema, processing):
                     milliseconds = float(metric[1])
 
                 dsp_started = perf_counter()
-                wet = processing.apply(dry, effect, effect_values)
-                dsp_ms = (perf_counter() - dsp_started) * 1000 if effect != "none" else 0
+                wet = dry
+                for effect, values in stages:
+                    wet = processing.apply(wet, effect, values)
+                dsp_ms = (perf_counter() - dsp_started) * 1000 if stages else 0
                 body = wet + dry if paired else wet
                 headers = {"X-Render-Ms": f"{milliseconds + dsp_ms:.3f}", "X-DSP-Ms": f"{dsp_ms:.3f}"}
                 if paired:

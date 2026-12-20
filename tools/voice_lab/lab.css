@@ -13,6 +13,8 @@ h2 { margin: 0 0 .75rem; font-size: 1.15rem; }
 p { margin: .55rem 0; }
 .workspace { background: #1c201d; border: 1px solid #373e36; border-radius: .65rem; margin-bottom: 1rem; padding: 1rem; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem 1rem; margin: .45rem 0; }
+.dsp-stage { border-top: 1px solid #414a3e; padding: .35rem 0 .65rem; }
+.dsp-stage .remove-dsp { margin-left: auto; }
 .phrase { display: block; margin: .85rem 0; }
 textarea { display: block; width: 100%; margin-top: .25rem; resize: vertical; }
 button, select, input:not([type=range], [type=checkbox]), textarea {

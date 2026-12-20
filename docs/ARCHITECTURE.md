@@ -16,10 +16,12 @@ Any engine's rendered PCM can pass through the independent desktop DSP
 helper. Native effects and the DaisySP adapter in `tools/voice_lab/`
 process mono PCM at 16 kHz. ReverbSC is dynamically linked from
 DaisySP-LGPL. FFmpeg handles sample-rate conversion for voclib, Codec2
-and Soundpipe. A paired render returns wet and dry WAVs from one source PCM
-buffer. Bypass returns that source WAV directly. Version 1 presets optionally
-include a DSP effect and its controls. Files without DSP settings load in
-Bypass.
+and Soundpipe. A paired render returns the final wet WAV and the original dry WAV.
+The server applies the DSP stages in order, feeding each wet WAV into
+the next stage. Bypass returns the source WAV directly. Version 1 presets
+store an ordered `dsp` array of effect/control pairs. The browser and API
+also accept a legacy single effect object. Files without DSP settings
+load with an empty chain.
 The [experiment guide](VOICE-ENGINE-EXPERIMENT.md#desktop-voice-lab) describes
 engine differences and the audition procedure.
 

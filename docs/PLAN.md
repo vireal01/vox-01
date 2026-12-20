@@ -1538,6 +1538,22 @@ Pitch Shifter preset save/load and reset, and Dry/Wet playback passed.
 **Target and device** — Desktop implementation. Next action is listening
 in the Lab to choose effects for any later ESP32-S3 measurements.
 
+### Desktop DSP chain — host verified
+
+Voice Lab renders effects in list order and saves them in the version 1
+preset. Each stage can be added, edited, reset or removed individually.
+See the [experiment guide](VOICE-ENGINE-EXPERIMENT.md#speech-post-processing).
+
+**Host** — `node --check tools/voice_lab/lab.js` and
+`python3 -Bu tools/voice_lab/smoke_dsp.py http://127.0.0.1:18766`
+passed. HTTP checks covered stage order, repeated effects, bypass,
+legacy single-effect requests, invalid stages and paired original dry
+audio. Headless Chrome verified adding repeated effects, canceling and
+confirming removal, playback, save/load and legacy JSON import.
+
+**Target and device** — Desktop implementation. Next action is to audition
+chains in Voice Lab.
+
 ## Future milestones
 
 These are proposed scopes. Each needs explicit approval to become active.

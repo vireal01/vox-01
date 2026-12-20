@@ -85,33 +85,42 @@
   </section>
   <section class="workspace" aria-labelledby="dsp-heading">
     <h2 id="dsp-heading">DSP</h2>
+    <div id="dsp-chain"></div>
     <div class="row">
-      <label>Effect <select id="dsp">
-        <option value="none">None / Bypass</option>
-        <option value="voclib">voclib</option>
-        <option value="codec2">Codec2</option>
-        <option value="lpc">LPC10 / Soundpipe</option>
-        <option value="granular">Granular synthesis</option>
-        <option value="frequency_shift">Frequency Shifter</option>
-        <option value="wavefold">Wavefolding</option>
-        <option value="feedback_delay">Feedback Delay</option>
-        <option value="amplitude_mod">Amplitude Modulation</option>
-        <option value="sample_hold">Sample &amp; Hold</option>
-        <option value="phase_distortion">Phase Distortion</option>
-        <optgroup label="DaisySP">
-          <option value="daisy_autowah">Auto-Wah</option>
-          <option value="daisy_chorus">Chorus</option>
-          <option value="daisy_decimator">Decimator / Bitcrusher</option>
-          <option value="daisy_flanger">Flanger</option>
-          <option value="daisy_overdrive">Overdrive</option>
-          <option value="daisy_pitch_shift">Pitch Shifter</option>
-          <option value="daisy_phaser">Phaser</option>
-          <option value="daisy_reverb">ReverbSC</option>
-        </optgroup>
-      </select></label>
-      <button id="reset-dsp">Reset DSP controls</button>
+      <button id="add-dsp" aria-label="Add DSP effect" title="Add DSP effect">+</button>
     </div>
-    <div id="dsp-fields" class="groups"></div>
+    <template id="dsp-stage">
+      <section class="dsp-stage">
+        <div class="row">
+          <label>Effect <select>
+            <option value="none">None / Bypass</option>
+            <option value="voclib">voclib</option>
+            <option value="codec2">Codec2</option>
+            <option value="lpc">LPC10 / Soundpipe</option>
+            <option value="granular">Granular synthesis</option>
+            <option value="frequency_shift">Frequency Shifter</option>
+            <option value="wavefold">Wavefolding</option>
+            <option value="feedback_delay">Feedback Delay</option>
+            <option value="amplitude_mod">Amplitude Modulation</option>
+            <option value="sample_hold">Sample &amp; Hold</option>
+            <option value="phase_distortion">Phase Distortion</option>
+            <optgroup label="DaisySP">
+              <option value="daisy_autowah">Auto-Wah</option>
+              <option value="daisy_chorus">Chorus</option>
+              <option value="daisy_decimator">Decimator / Bitcrusher</option>
+              <option value="daisy_flanger">Flanger</option>
+              <option value="daisy_overdrive">Overdrive</option>
+              <option value="daisy_pitch_shift">Pitch Shifter</option>
+              <option value="daisy_phaser">Phaser</option>
+              <option value="daisy_reverb">ReverbSC</option>
+            </optgroup>
+          </select></label>
+          <button type="button" class="reset-dsp">Reset controls</button>
+          <button type="button" class="remove-dsp" title="Remove effect">×</button>
+        </div>
+        <div class="groups"></div>
+      </section>
+    </template>
     <p class="note">Portions of this software are based in part on code developed by Future Dynamics.</p>
   </section>
   <section class="workspace" id="phone-section" aria-labelledby="phonemes">

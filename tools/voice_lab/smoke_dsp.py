@@ -98,8 +98,28 @@ else:
 
 for engine in ("formant", "psola"):
     rhythm = {"version": 1, "engine": engine, "mode": "rhythm", "text": "The moon is blue."}
-    dry, _ = render(rhythm)
+    rhythm_dry, _ = render(rhythm)
     for effect in ("lpc", *lightweight, *daisy):
-        check_effect(rhythm, effect, {}, dry)
+        check_effect(rhythm, effect, {}, rhythm_dry)
+
+first = {"effect": "wavefold", "controls": {"drive": 8}}
+second = {"effect": "daisy_flanger", "controls": {}}
+bypass = {"effect": "none", "controls": {}}
+assert render(dict(preset, dsp=[]))[0] == dry
+assert render(dict(preset, dsp=first))[0] == render(dict(preset, dsp=[first]))[0]
+body, headers = render(dict(preset, dsp=[first, bypass, second, first]), paired=True)
+split = int(headers["X-Wet-Bytes"])
+wet, source = body[:split], body[split:]
+assert source == dry and frames(wet, 31130) == frames(dry, 32768)
+assert render(dict(preset, dsp=[first, second, first]))[0] == wet
+assert render(dict(preset, dsp=[first, first, second]))[0] != wet
+assert render(dict(preset, dsp=[first, second]))[0] != wet
+assert render(dict(preset, dsp=[bypass] * 100 + [first]))[0] == render(dict(preset, dsp=first))[0]
+try:
+    render(dict(preset, dsp=[first, {"effect": "invalid"}]))
+except HTTPError as error:
+    assert error.code == 400
+else:
+    raise AssertionError("Invalid DSP chain was accepted.")
 
 print("Desktop DSP smoke passed.")

@@ -194,7 +194,7 @@ async function render() {
     const milliseconds = Number(response.headers.get("X-Render-Ms"));
     const seconds = (blob.size - 44) / 32000;
     const label = [preset.name, engines[preset.engine], preset.mode === "rhythm" ? "Rhythm" : "Free",
-      wetBytes ? effects[preset.dsp.effect] : null]
+      wetBytes ? preset.dsp.filter(stage => stage.effect !== "none").map(stage => effects[stage.effect]).join(" → ") : null]
       .filter(Boolean).join(" · ");
     latest = {blob, dry, dryLabel: `${engines[preset.engine]} · Dry`, text: preset.text, label, name: preset.name || preset.engine};
     refreshButtons();
@@ -430,10 +430,41 @@ function draw() {
 }
 
 function drawDSP() {
-  const {effect, controls} = state.dsp;
-  $("dsp").value = effect;
-  $("reset-dsp").disabled = effect === "none";
-  makeControls($("dsp-fields"), schema.dsp[effect], controls, () => invalidate(), "dsp");
+  const chain = $("dsp-chain");
+  chain.replaceChildren();
+  state.dsp.forEach((stage, index) => {
+    const row = $("dsp-stage").content.firstElementChild.cloneNode(true);
+    const select = row.querySelector("select");
+    const reset = row.querySelector(".reset-dsp");
+    const remove = row.querySelector(".remove-dsp");
+    const drawControls = () => {
+      select.value = stage.effect;
+      reset.disabled = stage.effect === "none";
+      remove.setAttribute("aria-label", `Remove ${effects[stage.effect]}`);
+      makeControls(row.querySelector(".groups"), schema.dsp[stage.effect],
+        stage.controls, () => invalidate(), `dsp-${index}`);
+    };
+    select.onchange = () => {
+      stage.effect = select.value;
+      stage.controls = defaults(schema.dsp[stage.effect]);
+      drawControls();
+      invalidate();
+    };
+    reset.onclick = () => {
+      stage.controls = defaults(schema.dsp[stage.effect]);
+      drawControls();
+      invalidate();
+    };
+    remove.onclick = () => {
+      if (!window.confirm(`Remove ${effects[stage.effect]} from the DSP chain?`)) return;
+      state.dsp.splice(index, 1);
+      drawDSP();
+      (chain.children[index]?.querySelector("select") || $("add-dsp")).focus();
+      invalidate();
+    };
+    drawControls();
+    chain.append(row);
+  });
 }
 
 function defaultEngineControls(engine) {
@@ -442,7 +473,7 @@ function defaultEngineControls(engine) {
   return values;
 }
 
-function newState(engine, text, dsp = {effect: "none", controls: {}}) {
+function newState(engine, text, dsp = []) {
   return {
     version: 1, engine, text, mode: "free", controls: defaultEngineControls(engine),
     rhythm: defaults(schema.rhythm), phones: {}, dsp,
@@ -484,9 +515,12 @@ function loadPreset(preset) {
     if (!/^(0|[1-9][0-9]{0,2})$/.test(index)) throw new Error("Invalid phoneme index.");
     checkValues(values, schema.phone, false, preset.engine, preset.mode);
   }
-  const dsp = has(preset, "dsp") ? preset.dsp : {effect: "none", controls: {}};
-  if (!dsp || !has(effects, dsp.effect)) throw new Error("Invalid preset DSP effect.");
-  checkValues(dsp.controls, schema.dsp[dsp.effect], true, preset.engine, preset.mode);
+  const dsp = !has(preset, "dsp") ? [] : Array.isArray(preset.dsp) ? preset.dsp : [preset.dsp];
+  for (const stage of dsp) {
+    if (!stage || typeof stage.effect !== "string" || !has(effects, stage.effect))
+      throw new Error("Invalid preset DSP effect.");
+    checkValues(stage.controls, schema.dsp[stage.effect], true, preset.engine, preset.mode);
+  }
   state = structuredClone({...preset, dsp});
   if (state.engine === "formant") {
     const compact = compactControls(state.controls);
@@ -584,15 +618,10 @@ async function start() {
     cancelPreview();
     play(latest.dry, latest.dryLabel);
   };
-  $("dsp").onchange = () => {
-    const effect = $("dsp").value;
-    state.dsp = {effect, controls: defaults(schema.dsp[effect])};
+  $("add-dsp").onclick = () => {
+    state.dsp.push({effect: "none", controls: {}});
     drawDSP();
-    invalidate();
-  };
-  $("reset-dsp").onclick = () => {
-    state.dsp.controls = defaults(schema.dsp[state.dsp.effect]);
-    drawDSP();
+    $("dsp-chain").lastElementChild.querySelector("select").focus();
     invalidate();
   };
   $("stop").onclick = () => { cancelPreview(); status("Stopped"); };
