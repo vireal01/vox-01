@@ -32,6 +32,17 @@ const choices = {
 const compactKeys = ["pitch_hz", "mouthScale", "throatScale",
   "spectralTilt", "voicing", "speedScale", "modifier"];
 const compactFixed = {enableF4: true, overlapMs: 0, jitterPct: 0, shimmerPct: 0, breathiness: 0.047};
+// Candidate order for the third knob, from dark to bright at one pitch.
+const formantCandidates = {
+  "01 Sub":     {mouthScale: 0.62, throatScale: 0.68, spectralTilt: 0.97, voicing: 1.00},
+  "02 Hollow":  {mouthScale: 0.75, throatScale: 0.78, spectralTilt: 0.92, voicing: 1.00},
+  "03 Velvet":  {mouthScale: 0.87, throatScale: 0.90, spectralTilt: 0.86, voicing: 0.96},
+  "04 Neutral": {mouthScale: 1.00, throatScale: 1.00, spectralTilt: 0.80, voicing: 1.00},
+  "05 Forward": {mouthScale: 1.08, throatScale: 1.12, spectralTilt: 0.71, voicing: 1.00},
+  "06 Bright":  {mouthScale: 1.20, throatScale: 1.24, spectralTilt: 0.60, voicing: 1.00},
+  "07 Thin":    {mouthScale: 1.28, throatScale: 1.39, spectralTilt: 0.47, voicing: 0.91},
+  "08 Glass":   {mouthScale: 1.43, throatScale: 1.53, spectralTilt: 0.34, voicing: 1.00},
+};
 let formantView = "compact";
 
 function compactFormant() {
@@ -458,7 +469,15 @@ async function start() {
   schema = await response.json();
   state = newState("formant", $("text").value);
   applyCompact();
-  optionList($("factory"), [["", "Choose voice"], ...Object.keys(schema.presets).map(name => [name, name])]);
+  const candidateOptions = Object.keys(formantCandidates).map(name => new Option(name, name));
+  const upstreamOptions = Object.keys(schema.presets).map(name => new Option(name, name));
+  const candidates = document.createElement("optgroup");
+  candidates.label = "Panel candidates · dark to bright";
+  candidates.append(...candidateOptions);
+  const upstream = document.createElement("optgroup");
+  upstream.label = "TinyTTSTools voices";
+  upstream.append(...upstreamOptions);
+  $("factory").replaceChildren(new Option("Choose voice", ""), candidates, upstream);
   refreshSaved();
   draw();
   refreshButtons();
@@ -513,11 +532,17 @@ async function start() {
   $("factory").onchange = () => {
     const name = $("factory").value;
     if (!name) return;
-    const voice = schema.presets[name];
-    Object.assign(state.controls, voice);
-    if (compactFormant()) {
-      state.controls.pitch_hz = voice.baseF0;
+    if (has(formantCandidates, name)) {
+      Object.assign(state.controls, formantCandidates[name], {modifier: 0});
+      formantView = "compact";
       applyCompact();
+    } else {
+      const voice = schema.presets[name];
+      Object.assign(state.controls, voice);
+      if (compactFormant()) {
+        state.controls.pitch_hz = voice.baseF0;
+        applyCompact();
+      }
     }
     $("name").value = name;
     draw();

@@ -1362,6 +1362,13 @@ throughout the range. `bash tools/voice_lab/start.sh --build-only` and the
 five-engine smoke test passed, including a six-scale PCM ceiling regression.
 The live server's 1.14 render matched the rebuilt CLI.
 
+**Panel candidates** — Eight Compact Formant voices are available in the
+[proposed knob order](VOICE-ENGINE-EXPERIMENT.md#eight-panel-candidates).
+A Node check verified that selecting each candidate preserves the current
+Pitch and speedScale. All eight rendered at 120 Hz in Free and Rhythm,
+with zero full-scale PCM samples and 32,000 frames per Rhythm render.
+The order and adjacent contrast await listening.
+
 **Target** — ESP-IDF v5.5.1 built the existing Pico/Formant/PSOLA profile,
 producing a 2,101,584-byte app, using the pinned Pico component checkout
 and TinyTTSTools:
