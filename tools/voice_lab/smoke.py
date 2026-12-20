@@ -91,6 +91,12 @@ def main():
         standard, _, _ = render("diphone", phrase=phrase, **controls)
         updated, _, _ = render("diphone-v1", phrase=phrase, **controls)
         assert standard == updated, phrase
+    word, frames, _ = render("diphone-v1", phrase=b"is", crossfade_ms=30)
+    samples = struct.unpack(f"<{frames}h", word)
+    window = 80  # Five milliseconds at 16 kHz.
+    onset = next(index for index in range(0, frames - window + 1, window)
+                 if sum(v * v for v in samples[index:index + window]) >= window * 128**2)
+    assert onset == 800  # 50 ms retained before the vowel in SIL_IH.
     print("Fixed-control comparisons, ten Formant candidates, engine controls and Diphone joins passed.")
 
 

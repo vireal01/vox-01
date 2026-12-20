@@ -32,7 +32,7 @@
 
      // Track start offset if we apply cross-fade with previous unit
      size_t startOffset = 0;
-@@ -322,7 +331,84 @@
+@@ -322,9 +331,113 @@
          addSampleToBatch(sampleAtPitch(currentEntry, i, pitchRatio), out, params.volume);
        }
        lastUnitTail_.clear(); // Clear tail if not cross-fading
@@ -79,12 +79,37 @@
 +        best = score;
 +        bestOffset = offset;
 +      }
-+    }
+     }
 +    return bestOffset;
+   }
+
++  // Word-initial vowel recordings can contain a longer silence prefix than
++  // the timing table allows. Keep up to 50 ms of that prefix and apply the
++  // unit limit after trimming, so it leaves room for the first vowel half.
++  size_t initialVowelOffset(const SoundEntry* entry, float pitchRatio) {
++    if (!std::string_view(entry->name).starts_with("SIL ") || !vowelJoin(entry, false))
++      return 0;
++    const auto window = static_cast<size_t>(sampleRate() / 200);
++    const auto keep = static_cast<size_t>(sampleRate() / 20);
++    const auto length = static_cast<size_t>(entry->samples() / pitchRatio);
++    const auto search = std::min(length, static_cast<size_t>(sampleRate() / 10));
++    for (size_t offset = 0; offset + window <= search; offset += window) {
++      double energy = 0;
++      for (size_t i = 0; i < window; ++i) {
++        const double sample = sampleAtPitch(entry, offset + i, pitchRatio);
++        energy += sample * sample;
++      }
++      if (energy >= 128.0 * 128.0 * window)
++        return offset > keep ? offset - keep : 0;
++    }
++    return 0;
 +  }
 +
 +  void processAlignedUnit(const SoundEntry* entry, const SoundEntry* next,
 +                          size_t count, ::Print& out, float volume, float pitchRatio) {
++    const size_t sourceOffset = initialVowelOffset(entry, pitchRatio);
++    if (sourceOffset)
++      count = std::min(count, static_cast<size_t>(entry->samples() / pitchRatio) - sourceOffset);
 +    const size_t overlap = std::min(lastUnitTail_.size(), count / 4);
 +    const size_t start = alignedStart(entry, count, overlap, pitchRatio);
 +    const size_t tailPrefix = lastUnitTail_.size() - overlap;
@@ -95,7 +120,7 @@
 +      const float t = overlap == 1 ? 0.5f : static_cast<float>(i) / (overlap - 1);
 +      const float blend = t * t * (3.0f - 2.0f * t);
 +      const auto a = lastUnitTail_[tailPrefix + i];
-+      const auto b = sampleAtPitch(entry, start + i, pitchRatio);
++      const auto b = sampleAtPitch(entry, sourceOffset + start + i, pitchRatio);
 +      addSampleToBatch(static_cast<int16_t>(a * (1.0f - blend) + b * blend), out, volume);
 +    }
 +    lastUnitTail_.clear();
@@ -110,10 +135,14 @@
 +      float gain = 1.0f;
 +      if (fadeOut && i >= count - fadeOut)
 +        gain = static_cast<float>(count - 1 - i) / fadeOut;
-+      addSampleToBatch(static_cast<int16_t>(sampleAtPitch(entry, i, pitchRatio) * gain),
++      addSampleToBatch(static_cast<int16_t>(sampleAtPitch(entry, sourceOffset + i, pitchRatio) * gain),
 +                       out, volume);
-     }
-+    if (outgoing) storeUnitTailForCrossFade(entry, count - outgoing, count, next, pitchRatio);
-   }
-
++    }
++    if (outgoing)
++      storeUnitTailForCrossFade(entry, sourceOffset + count - outgoing, sourceOffset + count,
++                                next, pitchRatio);
++  }
++
    /**
+    * @brief Enhanced phase alignment with amplitude-aware zero crossing detection
+    * @param entry SoundEntry to analyze

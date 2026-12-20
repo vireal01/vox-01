@@ -1453,6 +1453,14 @@ the saved WAVs for “is”. At Native and 30 ms crossfade, the standard word
 render lasted 286 ms and v1 lasted 318 ms. Listening remains open.
 The firmware Diphone renderer keeps the standard joins.
 
+**Desktop Diphone vowel onset** — The owner heard no clear improvement
+from v1 joins on “is.” Inspection of the matching ADPCM unit exposed excess
+leading silence in SIL_IH. A v1-only prefix correction moved the measured
+onset from 80 to 50 ms at Native and 30 ms crossfade. Total output duration
+stayed at 318 ms. The macOS build and five-engine smoke test, including the
+new onset assertion, passed. The live API matched the updated local WAV.
+Audible improvement is still unverified.
+
 ## Future milestones
 
 These are proposed scopes. Each needs explicit approval to become active.
