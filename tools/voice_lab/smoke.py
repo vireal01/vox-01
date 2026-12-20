@@ -5,6 +5,7 @@ import io
 import json
 import re
 import statistics
+import struct
 import subprocess
 import wave
 
@@ -21,11 +22,11 @@ def main():
     schema = json.loads(subprocess.check_output([args.renderer, "schema"], timeout=15))
     assert len(schema["formant"]) == 42 and len(schema["presets"]) == 10
 
-    def render(engine, mode="free", **controls):
+    def render(engine, mode="free", *, phrase=PHRASE, **controls):
         result = subprocess.run(
             [args.renderer, "render", engine, mode, args.pico_resources,
              *(f"{key}={value}" for key, value in controls.items())],
-            input=PHRASE, capture_output=True, timeout=15,
+            input=phrase, capture_output=True, timeout=15,
         )
         assert result.returncode == 0, result.stderr.decode()
         with wave.open(io.BytesIO(result.stdout)) as audio:
@@ -57,6 +58,12 @@ def main():
         assert frames == render("formant", mode, **fixed, mouthScale=1.5, throatScale=0.65)[1]
         assert reference == render("formant", mode, **fixed, baseF0=250)[0]
         assert reference == render("formant", mode, **fixed, speed=1.5, speedScale=1.5)[0]
+    for mouth in (0.5, 1, 1.1, 1.14, 1.18, 1.8):
+        pcm, frames, _ = render("formant", phrase=b"The water remembers everything.",
+                                pitch_hz=120, mouthScale=mouth, enableF4=1, overlapMs=0,
+                                jitterPct=0, shimmerPct=0, breathiness=0.047)
+        assert max(map(abs, struct.unpack(f"<{frames}h", pcm))) <= 32766, mouth
+
     for name in schema["presets"]:
         voice = {key: int(value) if isinstance(value, bool) else value
                  for key, value in schema["presets"][name].items()}

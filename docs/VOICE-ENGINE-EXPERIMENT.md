@@ -69,16 +69,17 @@ For the desktop Formant experiment, the build applies a [local F1 gain
 patch](../tools/voice_lab/formant-f1-gain.patch) to a build copy of the
 pinned sources. When `mouthScale < 1`, it corrects the F1 input gain to
 keep the resonant peak at the unscaled filter's gain for the same bandwidth.
-For the same low-scale settings, the renderer also measures each phoneme's
-floating-point peak before PCM conversion. It reduces the gain uniformly
-across the phoneme when needed, with a pre-normalization ceiling of 14,500
-PCM units. Final gain also uses a per-phoneme peak ceiling of 32,766.
-Scales from 1 upward use the original path.
+Across the full mouthScale range, the desktop renderer measures each
+phoneme's floating-point peak before converting to PCM, then applies
+uniform gain with a pre-normalization ceiling of 14,500 PCM units.
+Final gain also uses a per-phoneme peak ceiling of 32,766. This bypasses
+the pinned waveform fold for Formant. Gain changes between phonemes
+are possible.
 
-The F1 normalization alone left 2,096 samples entering the early fold at
-`mouthScale = 0.50` and 120 Hz on “The moon is blue.” The low-scale path
-now bypasses the fold. Gain changes between phonemes are possible; audible
-evaluation remains open.
+At 120 Hz and `mouthScale = 1.14`, “The water remembers everything.”
+previously sent 499 samples through the fold and clipped 17 samples at
+final gain. The regression check covers this phrase at scales from
+0.50 to 1.80.
 
 With zero overlap, the desktop [Formant join patch](../tools/voice_lab/formant-joins.patch)
 tapers up to 1.5 ms at each phoneme edge without changing its duration or

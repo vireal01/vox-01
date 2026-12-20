@@ -1355,6 +1355,13 @@ join step was zero and all phoneme frame offsets were unchanged.
 `bash tools/voice_lab/start.sh --build-only` and the native five-engine smoke
 check passed. The live server returned the rebuilt renderer's WAV.
 
+**Peak control across mouth scales** — At 1.14 and 120 Hz, the previous
+instrumented path folded 499 float samples and clipped 17 at final gain
+for “The water remembers everything.” The desktop peak control now applies
+throughout the range. `bash tools/voice_lab/start.sh --build-only` and the
+five-engine smoke test passed, including a six-scale PCM ceiling regression.
+The live server's 1.14 render matched the rebuilt CLI.
+
 **Target** — ESP-IDF v5.5.1 built the existing Pico/Formant/PSOLA profile,
 producing a 2,101,584-byte app, using the pinned Pico component checkout
 and TinyTTSTools:
