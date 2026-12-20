@@ -1406,9 +1406,13 @@ smoke test passed using the shared catalog.
 **Target** — The ESP32-S3 build command above passed with ESP-IDF v5.5.1
 and produced a 2,108,512-byte app.
 
-**Device** — No device was flashed. Verify the panel knob direction and
-order, one transition per boundary in both directions, ongoing playback
-across a preset change, and audible voicing control for each preset.
+**Device** — esptool v4.14.0 wrote the bootloader, application and
+partition table with `esptool --chip esp32s3 -p <USB-port> -b 460800
+--before default_reset --after hard_reset write_flash @flash_args`. All
+three hashes verified and esptool requested a hard reset. Runtime potentiometer diagnostics were observed over USB after reset.
+Physical knob direction, boundary behavior and listening still need
+verification on the panel.
+
 
 ## Future milestones
 
