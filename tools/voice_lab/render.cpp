@@ -15,6 +15,7 @@
 #include "TinyTTSTools/SoundDictionary/DiphoneWAVDictionary.h"
 #include "TinyTTSTools/Vocoder/DiphoneVocoder.h"
 #include "TinyTTSTools/Vocoder/PhonemeVocoder.h"
+#include "audio/formant_presets.hpp"
 #include "text/procedural.hpp"
 #include "text/topic.hpp"
 #include "transport/wav_header.hpp"
@@ -90,6 +91,21 @@ void schema() {
         auto values = *config;
         std::cout << std::quoted(name) << ":{";
         formant_fields(values, Fields{.metadata = false});
+        std::cout << '}';
+    }
+    std::cout << "},\"panelPresets\":{";
+    for (std::size_t i = 0; i < voice::kFormantPresets.size(); ++i) {
+        if (i) std::cout << ',';
+        const auto& preset = voice::kFormantPresets[i];
+        const auto name = "0" + std::to_string(i + 1) + " " + std::string(preset.name);
+        std::cout << std::quoted(name) << ":{\"mouthScale\":";
+        json_value(preset.mouth_scale);
+        std::cout << ",\"throatScale\":";
+        json_value(preset.throat_scale);
+        std::cout << ",\"spectralTilt\":";
+        json_value(preset.spectral_tilt);
+        std::cout << ",\"voicing\":";
+        json_value(preset.audition_voicing);
         std::cout << '}';
     }
     std::cout << "},\"modifiers\":[";

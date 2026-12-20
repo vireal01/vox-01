@@ -47,7 +47,8 @@ RenderResult render_tools(Vocoder vocoder, std::string_view text, float pitch_hz
 RenderResult render_tools(Vocoder vocoder, std::string_view text,
                           PhonemeParams params, std::span<std::int16_t> output,
                           RenderYield yield = nullptr, void* yield_context = nullptr,
-                          VisemeTimeline* visemes = nullptr);
+                          VisemeTimeline* visemes = nullptr,
+                          const FormantVoiceConfig* voice = nullptr);
 
 // Execute a 16 kHz rhythm plan with one vocoder instance and measured viseme offsets.
 RenderResult render_tools(Vocoder vocoder, const AnalyzedPhrase& phrase,

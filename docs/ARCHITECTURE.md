@@ -77,10 +77,13 @@ uses a separate 12 MiB app partition. See the
 The optional TinyTTSTools integration provides Formant and PSOLA alongside
 PicoTTS. The physical Voice button cycles Pico → Formant → PSOLA → Pico, and
 the main menu displays the current renderer inline. There is no separate
-engine/preset screen or selectable Pico preset. Formant and PSOLA map the pots
-left-to-right to pitch, speed and voicing; Voice no longer changes them to F0
-contours. Pico maps the same physical pots to pitch, rate and gain. Pot and
-engine changes invalidate queued renders; audio already playing is unchanged.
+engine/preset screen or selectable Pico preset. Formant maps the pots to
+pitch, voicing and a seven-zone preset selector, PSOLA to pitch, speed and
+voicing, and Pico to pitch, rate and gain. Formant's selected preset is part
+of the phrase FIFO selection. Movement within the current preset zone
+keeps the existing selection, while changes to the preset, continuous
+controls or engine invalidate stale prepared PCM. Current playback
+continues with its original settings.
 The phrase producer reserves a 12 KiB FreeRTOS stack in TinyTTSTools builds
 for the vocoders' per-phoneme DSP. Other profiles reserve 6 KiB. Resetting a
 viseme timeline only resets its event count.

@@ -1,13 +1,16 @@
 #include <cinttypes>
 #include <cstdio>
+#include <optional>
 
 #include "audio/dac_playback.hpp"
+#include "audio/formant_presets.hpp"
 #include "audio/phrase_bank.hpp"
 #include "audio/quantized_trigger.hpp"
 #include "board/board.hpp"
 #include "controls/boot_button.hpp"
 #include "controls/panel_controls.hpp"
 #include "controls/pot_diagnostics.hpp"
+#include "controls/potentiometer.hpp"
 #include "controls/menu.hpp"
 #include "display/menu_screen.hpp"
 #include "esp_chip_info.h"
@@ -235,6 +238,12 @@ extern "C" void app_main()
     TickType_t pots_overlay_until = 0;
     unsigned seen_pot_movement = pot::movement_count();
     unsigned seen_clock_trains = 0;
+    std::optional<std::size_t> formant_preset;
+    auto last_formant_continuous = pot::left_to_right(pot::percentages());
+    const auto formant_active = [&] {
+        return menu.active_engine() == voice::Engine::tinyttstools &&
+               menu.active_tools_preset() == voice::ToolsPreset::formant;
+    };
     const auto eligible_for_repeat = [&] {
         return latest && latest->matches(selection);
     };
@@ -271,7 +280,9 @@ extern "C" void app_main()
     const auto apply_selection = [&] {
         if (!phrase_bank::select(menu.active_topic(), voice::kDefaultPreset, menu.active_engine(),
                                  menu.active_tools_preset(), voice_controls_revision,
-                                 menu.rhythm_config())) return false;
+                                 menu.rhythm_config(), formant_active()
+                                     ? formant_preset.value_or(voice::kDefaultFormantPreset)
+                                     : voice::kDefaultFormantPreset)) return false;
         pending.cancel();
         selection = phrase_bank::selection();
         discard_stale();
@@ -298,6 +309,23 @@ extern "C" void app_main()
         const auto previous_rhythm = menu.rhythm_config();
         menu.set_external_bpm(dac_playback::external_clock_bpm());
         if (previous_rhythm != menu.rhythm_config()) apply_selection();
+
+        const auto pot_movement = pot::movement_count();
+        const auto controls = pot::left_to_right(pot::percentages());
+        const auto previous_formant_preset = formant_preset;
+        if (pot::ready()) formant_preset = voice::formant_preset_at(controls[2], formant_preset);
+        const bool pot_moved = pot_movement != seen_pot_movement;
+        const bool preset_changed = formant_preset != previous_formant_preset;
+        if (pot_moved || (formant_active() && preset_changed)) {
+            seen_pot_movement = pot_movement;
+            pots_overlay = true;
+            pots_overlay_until = xTaskGetTickCount() + pdMS_TO_TICKS(1000);
+            if (!formant_active() || preset_changed || pot::moved(controls[0], last_formant_continuous[0]) ||
+                pot::moved(controls[1], last_formant_continuous[1])) {
+                last_formant_continuous = controls;
+                refresh_voice_controls();
+            }
+        }
 
         for (UBaseType_t i = 0; i < kPanelQueueLength; ++i) {
             panel::Event event{};
@@ -371,13 +399,6 @@ extern "C" void app_main()
         const auto mouth = playing && latest
             ? latest->visemes.at(dac_playback::played_sample_position())
             : voice_experiment::Viseme::closed;
-        const auto pot_movement = pot::movement_count();
-        if (pot_movement != seen_pot_movement) {
-            seen_pot_movement = pot_movement;
-            pots_overlay = true;
-            pots_overlay_until = now_ticks + pdMS_TO_TICKS(1000);
-            refresh_voice_controls();
-        }
         if (pots_overlay && static_cast<int32_t>(now_ticks - pots_overlay_until) >= 0) pots_overlay = false;
         const auto now_ms = panel_time_ms();
         const auto clock_trains = dac_playback::external_clock_trains();
@@ -446,11 +467,20 @@ extern "C" void app_main()
                 else if (menu.active_engine() == voice::Engine::tinyttstools) {
                     const auto controls = pot::left_to_right(percentages);
                     labels = {"PITCH", "SPEED", "VOICING"};
-                    const int pitch_hz = static_cast<int>(80.0F + 1.4F * controls[0] + 0.5F);
+                    const int pitch_hz = static_cast<int>(voice::tools_pitch_hz(controls[0]) + 0.5F);
                     const float speed = 0.5F + 0.015F * controls[1];
                     std::snprintf(value_storage[0].data(), value_storage[0].size(), "%d Hz", pitch_hz);
-                    std::snprintf(value_storage[1].data(), value_storage[1].size(), "%.2fx", speed);
-                    std::snprintf(value_storage[2].data(), value_storage[2].size(), "%d%%", controls[2]);
+                    if (formant_active()) {
+                        labels = {"PITCH", "VOICING", "PRESET"};
+                        std::snprintf(value_storage[1].data(), value_storage[1].size(), "%d%%", controls[1]);
+                        const auto preset = formant_preset.value_or(voice::kDefaultFormantPreset);
+                        const auto name = voice::kFormantPresets[preset].name;
+                        std::snprintf(value_storage[2].data(), value_storage[2].size(), "%u %.*s",
+                                      static_cast<unsigned>(preset + 1), static_cast<int>(name.size()), name.data());
+                    } else {
+                        std::snprintf(value_storage[1].data(), value_storage[1].size(), "%.2fx", speed);
+                        std::snprintf(value_storage[2].data(), value_storage[2].size(), "%d%%", controls[2]);
+                    }
                     for (std::size_t i = 0; i < values.size(); ++i) values[i] = value_storage[i].data();
                 }
 #endif

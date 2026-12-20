@@ -16,6 +16,7 @@
 #include "controls/pot_diagnostics.hpp"
 #ifdef VOX_TTS_TOOLS
 #include "experiment_tools.hpp"
+#include "TinyTTSTools/Vocoder/FormantVoiceConfig.h"
 #include "duration_profile.hpp"
 #include "phoneme_sequence.hpp"
 #endif
@@ -49,26 +50,32 @@ constexpr std::uint32_t kRhythmSampleRate = 16'000;
 constexpr std::size_t kPcmBytes = kSlotCount * speech::kMaxSamples * sizeof(std::int16_t);
 
 #ifdef VOX_TTS_TOOLS
-struct ToolsRenderContext {
-    voice::ToolsPreset preset;
-};
-
-voice_experiment::PhonemeParams read_phoneme_controls(void* context, std::size_t, const char*)
+voice_experiment::PhonemeParams read_phoneme_controls(voice::ToolsPreset preset)
 {
     const auto pots = pot::left_to_right(pot::percentages());
-    const auto preset = static_cast<ToolsRenderContext*>(context)->preset;
-    voice_experiment::PhonemeParams params;
-    params.volume = preset == voice::ToolsPreset::formant ? 0.7F : 1.0F;
+    const bool formant = preset == voice::ToolsPreset::formant;
+    voice_experiment::PhonemeParams params{.pitch_hz = 120.0F, .volume = formant ? 0.7F : 1.0F};
     if (pot::ready()) {
-        params.pitch_hz = 80.0F + 1.4F * static_cast<float>(pots[0]);
-        params.speed = 0.5F + 0.015F * static_cast<float>(pots[1]);
-        params.voicing = static_cast<float>(pots[2]) / 100.0F;
-    } else {
-        params.pitch_hz = 120.0F;
-        params.speed = 1.0F;
-        params.voicing = 1.0F;
+        params.pitch_hz = voice::tools_pitch_hz(pots[0]);
+        if (!formant) params.speed = 0.5F + 0.015F * static_cast<float>(pots[1]);
+        params.voicing = static_cast<float>(formant ? pots[1] : pots[2]) / 100.0F;
     }
     return params;
+}
+
+FormantVoiceConfig formant_config(std::size_t index)
+{
+    const auto& preset = voice::kFormantPresets[index];
+    FormantVoiceConfig config;
+    config.mouthScale = preset.mouth_scale;
+    config.throatScale = preset.throat_scale;
+    config.spectralTilt = preset.spectral_tilt;
+    config.enableF4 = true;
+    config.overlapMs = 0;
+    config.jitterPct = 0;
+    config.shimmerPct = 0;
+    config.breathiness = 0.047F;
+    return config;
 }
 
 void yield_vocoder(void*)
@@ -124,7 +131,8 @@ bool rhythm_supported(const phrase_bank::Selection& selection)
 #ifdef VOX_TTS_TOOLS
 esp_err_t render_rhythm(Slot& slot, const phrase_bank::Selection& selection,
                         voice_experiment::Vocoder vocoder, voice_experiment::PhonemeParams params,
-                        const phrase_bank::PendingText& pending, std::size_t sequence)
+                        const phrase_bank::PendingText& pending, std::size_t sequence,
+                        const FormantVoiceConfig* config_voice)
 {
     using namespace voice_experiment;
     // The producer is the only caller. Keep the bounded plan off its DSP stack.
@@ -161,7 +169,7 @@ esp_err_t render_rhythm(Slot& slot, const phrase_bank::Selection& selection,
     }
     if (status != PlanStatus::ok) return ESP_ERR_INVALID_SIZE;
     const auto result = render_tools(vocoder, analyzed, plan, params, slot.storage,
-                                     yield_vocoder, nullptr, &slot.phrase.visemes);
+                                     yield_vocoder, nullptr, &slot.phrase.visemes, config_voice);
     if (!result.ok || result.samples != plan.total_samples) return ESP_FAIL;
     slot.phrase.audio = {slot.storage.first(result.samples), kRhythmSampleRate};
     return ESP_OK;
@@ -258,16 +266,17 @@ void produce(void*)
 #if defined(VOX_CMU) || defined(VOX_TTS_TOOLS)
             if (selection.engine == voice::Engine::tinyttstools) {
 #ifdef VOX_TTS_TOOLS
-                ToolsRenderContext capture{selection.tools_preset};
                 const auto vocoder = selection.tools_preset == voice::ToolsPreset::formant
                     ? voice_experiment::Vocoder::formant : voice_experiment::Vocoder::psola;
-                const auto params = read_phoneme_controls(&capture, 0, nullptr);
+                const auto params = read_phoneme_controls(selection.tools_preset);
+                const auto config = formant_config(selection.formant_preset);
+                const auto* config_voice = vocoder == voice_experiment::Vocoder::formant ? &config : nullptr;
                 if (selection.rhythm) {
-                    err = render_rhythm(*slot, selection, vocoder, params, pending, sequence);
+                    err = render_rhythm(*slot, selection, vocoder, params, pending, sequence, config_voice);
                 } else {
                     const auto result = voice_experiment::render_tools(
                         vocoder, phrase.text.data(), params, slot->storage, yield_vocoder, nullptr,
-                        &phrase.visemes);
+                        &phrase.visemes, config_voice);
                     err = result.ok ? ESP_OK : ESP_FAIL;
                     if (err == ESP_OK) phrase.audio = {slot->storage.first(result.samples), 16000};
                 }
@@ -392,7 +401,7 @@ esp_err_t phrase_bank::start()
 
 bool phrase_bank::select(topics::Topic topic, voice::PresetId preset, voice::Engine engine,
                          voice::ToolsPreset tools_preset, std::uint32_t controls_revision,
-                         std::optional<voice_experiment::RhythmConfig> rhythm)
+                         std::optional<voice_experiment::RhythmConfig> rhythm, std::size_t formant_preset)
 {
     if (!producer) {
         return false;
@@ -404,7 +413,7 @@ bool phrase_bank::select(topics::Topic topic, voice::PresetId preset, voice::Eng
                 slot->phrase.audio = {};
                 recycle(slot);
                 return text;
-            }, engine, tools_preset, controls_revision, rhythm)) {
+            }, engine, tools_preset, controls_revision, rhythm, formant_preset)) {
             return false;
         }
         rhythm_preparation = rhythm && !rhythm_supported(ready.selection())

@@ -1387,11 +1387,28 @@ IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B build/voice-lab-target \
   -D "VOX_TTS_TOOLS_DIR=$TOOLS" build
 ```
 
-**Device** — No device was used. Audition the candidates at held pitch and
-duration and save the favorites. Use that comparison to choose whether
-discrete presets should replace continuous Voicing and which two
-expressive controls should be retained. Firmware engine selection and
-control mappings require a separate decision.
+### Formant panel mapping
+
+The owner selected Pitch, Voicing and Preset in that physical order. The
+right pot selects one of seven preset zones from its calibrated travel.
+The FIFO selection includes the preset ID; movements within the same zone
+leave that selection and its prepared work eligible. Crossing a zone
+revises the selection. See the [mapping and thresholds](FORMANT-CONTROLS.md).
+
+**Host** — Apple Clang C++20 with `-Wall -Wextra -Werror` built and ran
+`formant_preset_test`, `voice_preset_selection_test`,
+`experiment_tools_test`, `experiment_stream_test` and
+`rhythm_scheduler_test`. The Formant preset test covers both sides of
+each zone, hysteresis, in-zone publication, requeueing text on a change and
+rejecting stale in-flight PCM. The native Voice Lab build and five-engine
+smoke test passed using the shared catalog.
+
+**Target** — The ESP32-S3 build command above passed with ESP-IDF v5.5.1
+and produced a 2,108,512-byte app.
+
+**Device** — No device was flashed. Verify the panel knob direction and
+order, one transition per boundary in both directions, ongoing playback
+across a preset change, and audible voicing control for each preset.
 
 ## Future milestones
 

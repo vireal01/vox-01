@@ -295,11 +295,13 @@ RenderResult render_concatenated(ConcatenatedAudioVocoder& synth, unsigned sampl
 
 RenderResult render_tools(Vocoder vocoder, std::string_view text,
                           PhonemeParams params, std::span<std::int16_t> output,
-                          RenderYield yield, void* yield_context, VisemeTimeline* visemes) {
+                          RenderYield yield, void* yield_context, VisemeTimeline* visemes,
+                          const FormantVoiceConfig* voice) {
     if (text.empty() || output.empty() || !valid(params)) return {};
     if (vocoder == Vocoder::formant) {
         PcmSink sink(output, 1, yield, yield_context);
         FormantVocoder synth(16000);
+        if (voice) synth.setVoiceConfig(*voice);
         return render(synth, sink, text, params, {}, visemes);
     }
     if (vocoder == Vocoder::psola) {

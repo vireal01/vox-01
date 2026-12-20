@@ -136,7 +136,7 @@ audition procedure below.
 ### Seven panel candidates
 
 The **Panel candidates · dark to bright** group under Formant voices is
-ordered as proposed for the third knob, from the counterclockwise end to
+ordered as on the firmware’s third knob, from the counterclockwise end to
 the clockwise end.
 
 | Position | Candidate | Mouth | Throat | Spectral tilt | Voicing |
@@ -155,9 +155,8 @@ similar to Sub. Each selection keeps the current
 Pitch and speedScale and sets Modifier to None. Start comparisons at
 120 Hz and speedScale 1.0. Neutral is the proposed starting slot. Compare
 adjacent positions at the same phrase and pitch before freezing the order.
-The proposal uses seven contiguous positions on the third knob, with
-Pitch staying on its own control. The desktop candidates are ready for
-listening before any firmware mapping is selected.
+Firmware uses seven contiguous positions on the third knob. Pitch and
+absolute voicing have separate controls. See the [panel mapping](FORMANT-CONTROLS.md).
 
 ### Audition and control decision
 

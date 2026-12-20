@@ -10,7 +10,8 @@ esp_err_t start();
 bool select(topics::Topic topic, voice::PresetId preset, voice::Engine engine = voice::Engine::pico,
             voice::ToolsPreset tools_preset = voice::ToolsPreset::psola,
             std::uint32_t controls_revision = 0,
-            std::optional<voice_experiment::RhythmConfig> rhythm = {});
+            std::optional<voice_experiment::RhythmConfig> rhythm = {},
+            std::size_t formant_preset = voice::kDefaultFormantPreset);
 Selection selection();
 std::size_t ready_count();
 voice_experiment::PlanStatus rhythm_status();
