@@ -7,13 +7,17 @@ from pathlib import Path
 import re
 from random import getrandbits
 import subprocess
+from time import perf_counter
+import wave
+
+from processing import Processing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import BoundedSemaphore
 from urllib.parse import urlsplit
 
 
 ROOT = Path(__file__).resolve().parent
-ENGINES = {"formant", "psola", "pico", "phoneme", "diphone", "diphone-v1"}
+ENGINES = {"formant", "psola", "pico", "phoneme", "diphone", "diphone-v1", "espeak"}
 MAX_BODY = 64 * 1024
 RENDER_SLOTS = BoundedSemaphore(4)
 
@@ -53,8 +57,10 @@ def render_arguments(payload, generating=False):
         if type(topic) is not int or not 0 <= topic < 4:
             raise ValueError("Unknown phrase topic.")
         arguments.extend((f"topic={topic}", f"seed={getrandbits(32)}"))
-    else:
+    elif engine != "espeak":
         controls(payload.get("controls", {}), "")
+    elif mode != "free" or payload.get("phones"):
+        raise ValueError("eSpeak NG uses Free mode and phrase controls.")
     if mode == "rhythm":
         controls(payload.get("rhythm", {}), "rhythm.")
     if generating:
@@ -69,7 +75,7 @@ def render_arguments(payload, generating=False):
     return engine, mode, text.encode("utf-8"), arguments
 
 
-def handler_for(renderer, resources, schema):
+def handler_for(renderer, resources, schema, processing):
     class Handler(BaseHTTPRequestHandler):
         def send_bytes(self, status, content_type, body, headers=None):
             self.send_response(status)
@@ -135,6 +141,23 @@ def handler_for(renderer, resources, schema):
                     raise ValueError("Request body must be between 1 byte and 64 KiB.")
                 payload = json.loads(self.rfile.read(size))
                 engine, mode, text, arguments = render_arguments(payload, generating=command == "generate")
+                effect = "none"
+                effect_values = {}
+                speech_values = {}
+                paired = False
+                if command == "render":
+                    dsp = payload.get("dsp", {"effect": "none", "controls": {}})
+                    if not isinstance(dsp, dict) or not isinstance(dsp.get("effect"), str):
+                        raise ValueError("Invalid DSP configuration.")
+                    effect = dsp["effect"]
+                    if effect not in processing.effects:
+                        raise ValueError("Unknown DSP effect.")
+                    effect_values = processing.values(processing.effects[effect], dsp.get("controls", {}))
+                    paired = payload.get("includeDry") is True and effect != "none"
+                    if engine == "espeak":
+                        speech_values = processing.values(processing.speech, payload.get("controls", {}))
+                if command == "phones" and engine == "espeak":
+                    raise ValueError("eSpeak NG does not expose phoneme overrides.")
             except (ValueError, OverflowError) as error:
                 self.error(400, str(error))
                 return
@@ -143,31 +166,46 @@ def handler_for(renderer, resources, schema):
                 self.error(503, "Render slots are busy. Try again.")
                 return
             try:
-                result = subprocess.run(
-                    [renderer, command, engine, mode, resources, *(arguments if command != "phones" else [])],
-                    input=text, capture_output=True, timeout=15, check=False,
-                )
+                started = perf_counter()
+                if command == "render" and engine == "espeak":
+                    dry = processing.synthesize(text, speech_values)
+                    milliseconds = (perf_counter() - started) * 1000
+                else:
+                    # Phrase generation is independent of the selected Free-mode voice.
+                    native_engine = "formant" if engine == "espeak" else engine
+                    result = subprocess.run(
+                        [renderer, command, native_engine, mode, resources,
+                         *(arguments if command != "phones" else [])],
+                        input=text, capture_output=True, timeout=15, check=False,
+                    )
+                    diagnostics = result.stderr.decode(errors="replace").strip()
+                    if result.returncode:
+                        raise ValueError(diagnostics[-1000:] or f"Renderer exited with status {result.returncode}.")
+                    if command in ("phones", "generate"):
+                        self.send_bytes(200, "application/json", result.stdout)
+                        return
+                    metric = re.search(r"^render_ms=(\d+\.\d+)$", diagnostics, re.MULTILINE)
+                    if not result.stdout.startswith(b"RIFF") or metric is None:
+                        raise ValueError("Renderer returned an invalid response.")
+                    dry = result.stdout
+                    milliseconds = float(metric[1])
+
+                dsp_started = perf_counter()
+                wet = processing.apply(dry, effect, effect_values)
+                dsp_ms = (perf_counter() - dsp_started) * 1000 if effect != "none" else 0
+                body = wet + dry if paired else wet
+                headers = {"X-Render-Ms": f"{milliseconds + dsp_ms:.3f}", "X-DSP-Ms": f"{dsp_ms:.3f}"}
+                if paired:
+                    headers["X-Wet-Bytes"] = str(len(wet))
+                self.send_bytes(200, "application/octet-stream" if paired else "audio/wav", body, headers)
             except subprocess.TimeoutExpired:
-                self.error(504, "Native render timed out.")
-                return
+                self.error(504, "Audio render timed out.")
             except OSError:
-                self.error(500, "Could not start the native renderer.")
-                return
+                self.error(500, "Could not start a local audio dependency.")
+            except (ValueError, wave.Error) as error:
+                self.error(422, str(error))
             finally:
                 RENDER_SLOTS.release()
-
-            diagnostics = result.stderr.decode(errors="replace").strip()
-            if result.returncode:
-                self.error(422, diagnostics[-1000:] or f"Renderer exited with status {result.returncode}.")
-                return
-            if command in ("phones", "generate"):
-                self.send_bytes(200, "application/json", result.stdout)
-                return
-            metric = re.search(r"^render_ms=(\d+\.\d+)$", diagnostics, re.MULTILINE)
-            if not result.stdout.startswith(b"RIFF") or metric is None:
-                self.error(500, "Renderer returned an invalid response.")
-                return
-            self.send_bytes(200, "audio/wav", result.stdout, {"X-Render-Ms": metric[1]})
 
     return Handler
 
@@ -178,9 +216,12 @@ def main():
     parser.add_argument("resources")
     parser.add_argument("--port", type=int, default=8765)
     options = parser.parse_args()
-    schema = subprocess.check_output([options.renderer, "schema"], timeout=15)
+    processing = Processing(Path(options.renderer).resolve().with_name("dsp"))
+    schema = json.loads(subprocess.check_output([options.renderer, "schema"], timeout=15))
+    schema.update(espeak=processing.speech, dsp=processing.effects)
+    schema = json.dumps(schema).encode()
     with ThreadingHTTPServer(("127.0.0.1", options.port),
-                             handler_for(options.renderer, options.resources, schema)) as server:
+                             handler_for(options.renderer, options.resources, schema, processing)) as server:
         print(f"Voice Lab · http://127.0.0.1:{server.server_port}", flush=True)
         try:
             server.serve_forever()

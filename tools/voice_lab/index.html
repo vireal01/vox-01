@@ -16,6 +16,7 @@
         <option value="formant">Formant</option>
         <option value="psola">PSOLA</option>
         <option value="pico">PicoTTS</option>
+        <option value="espeak">eSpeak NG</option>
         <option value="phoneme">PhonemeVocoder</option>
         <option value="diphone">DiphoneVocoder</option>
         <option value="diphone-v1">DiphoneVocoder v1</option>
@@ -36,6 +37,7 @@
     <div class="row transport">
       <button id="render" class="primary">Render / Play</button>
       <button id="play" disabled>Play current</button>
+      <button id="play-dry" disabled>Play dry</button>
       <button id="stop">Stop</button>
       <button id="wav" disabled>Export WAV</button>
       <label><input id="auto" type="checkbox"> Auto-preview</label>
@@ -80,6 +82,20 @@
     </div>
     <p id="control-note" class="note"></p>
     <div id="fields" class="groups"></div>
+  </section>
+  <section class="workspace" aria-labelledby="dsp-heading">
+    <h2 id="dsp-heading">DSP</h2>
+    <div class="row">
+      <label>Effect <select id="dsp">
+        <option value="none">None / Bypass</option>
+        <option value="voclib">voclib</option>
+        <option value="codec2">Codec2</option>
+        <option value="lpc">LPC10 / Soundpipe</option>
+      </select></label>
+      <button id="reset-dsp">Reset DSP controls</button>
+    </div>
+    <div id="dsp-fields" class="groups"></div>
+    <p class="note">Portions of this software are based in part on code developed by Future Dynamics.</p>
   </section>
   <section class="workspace" id="phone-section" aria-labelledby="phonemes">
     <h2 id="phonemes">Individual phonemes</h2>

@@ -6,11 +6,14 @@ const engines = {
   formant: "Formant",
   psola: "PSOLA",
   pico: "PicoTTS",
+  espeak: "eSpeak NG",
   phoneme: "PhonemeVocoder",
   diphone: "DiphoneVocoder",
   "diphone-v1": "DiphoneVocoder v1",
 };
+const effects = {none: "Bypass", voclib: "voclib", codec2: "Codec2", lpc: "LPC10 / Soundpipe"};
 const notes = {
+  espeak: "Local eSpeak NG voices and variants. Free mode.",
   formant: "Formant and phoneme controls are available in Free and Rhythm.",
   psola: "PSOLA uses recorded phonemes. Voicing and F0 controls act on voiced material. Modifiers depend on the target sound.",
   pico: "Pico uses the pinned en-US voice. Rhythm and individual phoneme controls are unavailable. Limit 127 UTF-8 bytes.",
@@ -88,6 +91,7 @@ function usesPhones(engine) {
 function engineFields(engine) {
   if (engine === "formant") return [...schema.formant, ...schema.phone];
   if (engine === "psola") return schema.phone;
+  if (engine === "espeak") return schema.espeak;
   return engine === "pico" ? schema.pico : schema.concat;
 }
 
@@ -102,6 +106,7 @@ function snapshot() {
 function refreshButtons() {
   $("wav").disabled = !latest;
   $("play").disabled = !latest;
+  $("play-dry").disabled = !latest?.dry;
   for (const slot of ["a", "b"]) {
     $(`capture-${slot}`).disabled = !latest;
     $(`play-${slot}`).disabled = !slots[slot] || slots[slot].text !== state.text;
@@ -163,15 +168,19 @@ async function render() {
   renderRequest = request;
   status(`Rendering ${engines[preset.engine]}…`);
   try {
-    const response = await post("/api/render", preset, request.signal);
-    const blob = await response.blob();
+    const response = await post("/api/render", {...preset, includeDry: true}, request.signal);
+    const audio = await response.blob();
+    const wetBytes = Number(response.headers.get("X-Wet-Bytes"));
+    const blob = wetBytes ? audio.slice(0, wetBytes, "audio/wav") : audio;
+    const dry = wetBytes ? audio.slice(wetBytes, audio.size, "audio/wav") : null;
     if (request !== renderRequest) return;
     renderRequest = null;
     const milliseconds = Number(response.headers.get("X-Render-Ms"));
     const seconds = (blob.size - 44) / 32000;
-    const label = [preset.name, engines[preset.engine], preset.mode === "rhythm" ? "Rhythm" : "Free"]
+    const label = [preset.name, engines[preset.engine], preset.mode === "rhythm" ? "Rhythm" : "Free",
+      wetBytes ? effects[preset.dsp.effect] : null]
       .filter(Boolean).join(" · ");
-    latest = {blob, text: preset.text, label, name: preset.name || preset.engine};
+    latest = {blob, dry, dryLabel: `${engines[preset.engine]} · Dry`, text: preset.text, label, name: preset.name || preset.engine};
     refreshButtons();
     await play(blob, `${label} · ${milliseconds.toFixed(1)} ms render · ${seconds.toFixed(2)} s audio`);
   } catch (error) {
@@ -222,6 +231,7 @@ function selectOptions(key) {
 }
 
 function isDisabled(key, values) {
+  if (key === "carrier_pitch") return values.carrier === 2;
   if (state.mode === "rhythm" && ["speed", "duration_ms", "speedScale"].includes(key)) return true;
   if (key === "speed" && values.unit_duration_ms > 0) return true;
   if (key === "baseF0" && values.pitch_hz > 0) return true;
@@ -249,10 +259,10 @@ function makeControls(container, fields, values, update, prefix, sliderOnly = fa
     row.className = "field";
     const label = document.createElement("label");
     label.htmlFor = `${prefix}-${key}`;
-    label.textContent = labels[key] || key;
+    label.textContent = field.label || labels[key] || key;
     row.append(label);
 
-    const options = selectOptions(key);
+    const options = field.options || selectOptions(key);
     const input = document.createElement(options ? "select" : "input");
     input.id = label.htmlFor;
     const inputs = [input];
@@ -265,7 +275,7 @@ function makeControls(container, fields, values, update, prefix, sliderOnly = fa
     if (options) {
       optionList(input, options);
       input.value = values[key];
-      input.onchange = () => change(Number(input.value));
+      input.onchange = () => change(typeof field.default === "number" ? Number(input.value) : input.value);
       row.append(input);
     } else if (typeof field.default === "boolean") {
       input.type = "checkbox";
@@ -379,7 +389,8 @@ function draw() {
     ? (state.mode === "rhythm"
       ? "The scheduler owns duration and rate. Explicit pitch overrides voice F0 for that phoneme."
       : "Explicit duration overrides speed and speedScale. Explicit pitch overrides the voice's base F0.")
-    : state.engine === "pico" ? "100% matches the firmware defaults."
+    : state.engine === "espeak" ? ""
+      : state.engine === "pico" ? "100% matches the firmware defaults."
       : "Speed changes unit limits and gaps. An explicit unit limit overrides speed. Unit resampling uses a nominal 110 Hz reference and can truncate or hold the recorded waveform.";
   if (compact) {
     $("control-note").textContent = "F4 on. Breathiness 0.047. Overlap, jitter and shimmer are zero. Other controls use defaults."
@@ -399,6 +410,14 @@ function draw() {
     $("fields").prepend(...rhythm.children);
   }
   drawPhones();
+  drawDSP();
+}
+
+function drawDSP() {
+  const {effect, controls} = state.dsp;
+  $("dsp").value = effect;
+  $("reset-dsp").disabled = effect === "none";
+  makeControls($("dsp-fields"), schema.dsp[effect], controls, () => invalidate(), "dsp");
 }
 
 function defaultEngineControls(engine) {
@@ -407,10 +426,10 @@ function defaultEngineControls(engine) {
   return values;
 }
 
-function newState(engine, text) {
+function newState(engine, text, dsp = {effect: "none", controls: {}}) {
   return {
     version: 1, engine, text, mode: "free", controls: defaultEngineControls(engine),
-    rhythm: defaults(schema.rhythm), phones: {},
+    rhythm: defaults(schema.rhythm), phones: {}, dsp,
   };
 }
 
@@ -423,11 +442,11 @@ function checkValues(values, fields, complete, engine, mode) {
     const options = key === "modifier"
       ? schema.modifiers.flatMap((modifier, id) =>
         modifier[engine] && (mode !== "rhythm" || modifier.rhythm) ? [[id]] : [])
-      : choices[key];
+      : field?.options || choices[key];
     if (!field || typeof value !== typeof field.default ||
         (typeof value === "number" && (!Number.isFinite(value) || value < field.min || value > field.max ||
-        (field.integral && (!Number.isInteger(value) || (value - field.min) % field.step !== 0)) ||
-        (options && !options.some(([choice]) => choice === value))))) {
+        (field.integral && (!Number.isInteger(value) || (value - field.min) % field.step !== 0)))) ||
+        (options && !options.some(([choice]) => choice === value))) {
       throw new Error(`Invalid preset control: ${key}`);
     }
   }
@@ -449,7 +468,10 @@ function loadPreset(preset) {
     if (!/^(0|[1-9][0-9]{0,2})$/.test(index)) throw new Error("Invalid phoneme index.");
     checkValues(values, schema.phone, false, preset.engine, preset.mode);
   }
-  state = structuredClone(preset);
+  const dsp = has(preset, "dsp") ? preset.dsp : {effect: "none", controls: {}};
+  if (!dsp || !has(effects, dsp.effect)) throw new Error("Invalid preset DSP effect.");
+  checkValues(dsp.controls, schema.dsp[dsp.effect], true, preset.engine, preset.mode);
+  state = structuredClone({...preset, dsp});
   if (state.engine === "formant") {
     const compact = compactControls(state.controls);
     const matches = Object.entries(compact).every(([key, value]) => state.controls[key] === value);
@@ -505,7 +527,7 @@ async function start() {
       invalidate();
       return;
     }
-    state = newState(engine, state.text);
+    state = newState(engine, state.text, state.dsp);
     if (compactFormant()) applyCompact();
     $("name").value = "";
     forgetAnalysis();
@@ -541,6 +563,21 @@ async function start() {
   $("play").onclick = () => {
     cancelPreview();
     play(latest.blob, latest.label);
+  };
+  $("play-dry").onclick = () => {
+    cancelPreview();
+    play(latest.dry, latest.dryLabel);
+  };
+  $("dsp").onchange = () => {
+    const effect = $("dsp").value;
+    state.dsp = {effect, controls: defaults(schema.dsp[effect])};
+    drawDSP();
+    invalidate();
+  };
+  $("reset-dsp").onclick = () => {
+    state.dsp.controls = defaults(schema.dsp[state.dsp.effect]);
+    drawDSP();
+    invalidate();
   };
   $("stop").onclick = () => { cancelPreview(); status("Stopped"); };
   $("wav").onclick = () => download(latest.blob, latest.name, "wav");

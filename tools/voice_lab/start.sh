@@ -52,7 +52,9 @@ xcrun clang++ -isysroot "$sdk" -isystem "$sdk/usr/include/c++/v1" -std=c++20 -O2
     "$lab"/{render,pico}.cpp "$root"/main/audio/{experiment_tools,experiment_diphone,phoneme_sequence,duration_profile,rhythm_scheduler}.cpp \
     "$root/main/text/procedural.cpp" "${objects[@]}" -o "$build/render"
 
+source "$lab/build_dsp.sh"
+
 if [[ ${1:-} == --build-only ]]; then
     exit 0
 fi
-exec python3 "$lab/server.py" "$build/render" "$pico/pico/lang" "$@"
+exec python3 -B "$lab/server.py" "$build/render" "$pico/pico/lang" "$@"

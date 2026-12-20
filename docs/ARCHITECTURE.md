@@ -11,6 +11,13 @@ preset requests and starts a bounded renderer process. The CLI supplies the
 UI's control schema and defaults, reuses `experiment_tools`, G2P, the rhythm
 scheduler and the WAV header from `main/`, and calls Pico's pinned C core
 with file-based English resources. The host CLI owns the diphone bank.
+For eSpeak NG, the server uses the local CLI and its installed voice data.
+Any engine's rendered PCM can pass through the independent desktop DSP
+helper, which calls voclib, Codec2 or Soundpipe. FFmpeg handles sample-rate
+conversion. A paired render returns wet and dry WAVs from one source PCM
+buffer. Bypass returns that source WAV directly. Version 1 presets optionally
+include a DSP effect and its controls. Files without DSP settings load in
+Bypass.
 The [experiment guide](VOICE-ENGINE-EXPERIMENT.md#desktop-voice-lab) describes
 engine differences and the audition procedure.
 

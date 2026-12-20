@@ -18,7 +18,7 @@ documented pins. Use `--build-only` when running the native checks without
 the browser. The server uses Python's standard library.
 
 1. Choose an engine, edit the phrase, and select **Render / Play**. The status
-   shows native render time and audio length. **Auto-preview** renders after
+   shows render time, including DSP when active, and audio length. **Auto-preview** renders after
    350 ms of inactivity. **Stop** pauses playback and cancels any pending
    browser preview. **Play current** replays the WAV, including when a browser
    blocks automatic playback. **Export WAV** downloads the current render.
@@ -27,7 +27,8 @@ the browser. The server uses Python's standard library.
    captured PCM. Both captures are tied to the exact phrase.
 3. Save a named preset in this browser or export it to JSON for sharing and
    backed-up storage. Version 1 stores exact control values, reference text,
-   engine, mode, BPM/grid/pattern settings and individual phoneme overrides.
+   engine, mode, BPM/grid/pattern settings, phoneme overrides and DSP settings.
+   Presets saved before the DSP section load in Bypass.
    Edits to the phrase or mode clear position-based overrides. To address
    individual phones, select **Analyze phrase** and choose a numbered phone.
    **Use phrase values** clears that phone's override.
@@ -44,6 +45,7 @@ triggers playback when **Auto-preview** is enabled.
 | --- | --- | --- |
 | Formant | All 42 native voice fields, plus pitch, speed, duration, gain, voicing, three F0 ratios and applicable modifiers per phoneme. | Same timbre and prosody path with scheduler-owned durations. |
 | PSOLA | Pitch, speed, duration, gain, voicing, F0 ratios and applicable modifiers on the pinned recorded phoneme bank. | Scheduler-owned durations. Voicing and F0 changes depend on phoneme voicing. |
+| eSpeak NG | Installed voices and variants, pitch, speed, amplitude and word gap. | Unavailable. eSpeak NG performs its own text analysis and timing. |
 | PicoTTS | Pitch, rate and gain percentages using the firmware's prosody units. Up to 127 UTF-8 bytes of plain text. | Unavailable. Pico performs its own text analysis and timing. |
 | PhonemeVocoder | Whole sequence on the pinned 8 kHz phoneme bank. Crossfade enable/length, fade-out length, gain, speed, optional unit duration limit and rough unit resampling. | Unavailable. Independent F0 and per-phone scheduling are unavailable. |
 | DiphoneVocoder | Whole sequence on the pinned 8 kHz ADPCM diphone bank, with the same join, gain, speed, duration-limit and unit-resampling controls. | Unavailable. Independent F0 and per-phone scheduling are unavailable. |
@@ -60,6 +62,58 @@ past the available unit. Explicit unit duration supersedes speed. Unit
 resampling reads each recording at a ratio relative to a nominal 110 Hz
 reference, with the output length still governed by the unit limit and
 join heuristics. It can cut off material or hold the last sample.
+
+### Speech post-processing
+
+Choose an effect in **DSP**, then select **Render / Play**. **Play dry**
+replays the exact source of the current wet render. **Play current**
+returns to the wet render. **Export WAV** and **Capture A/B** use the
+current render. Select **None / Bypass** to export or capture dry audio.
+**Reset DSP controls** restores the selected effect's defaults.
+Switching TTS engines retains the selected DSP and its values.
+
+| Dependency | Version and license | Lab behavior and ESP32-S3 considerations |
+| --- | --- | --- |
+| [eSpeak NG](https://github.com/espeak-ng/espeak-ng/tree/1.52.0) | Local Homebrew 1.52.0 verified. GPL-3.0-or-later engine with separately licensed files. | Uses the installed data and lists built-in voices and variants. Lab caps word gap at 100 units to bound preview length. A target port would need an API integration, a voice-data and dictionary budget, and distribution review. |
+| [voclib](https://github.com/blastbay/voclib/blob/ffccd73b84e2a41b1f06d85ea703fd481ae8c9bb/voclib.h) | `ffccd73b84e2a41b1f06d85ea703fd481ae8c9bb`. MIT No Attribution or public-domain dedication. | Defaults to 32 bands, six filters per band, 30 ms reaction and 1× formant shift. Saw, Pulse, Noise, carrier pitch and wet mix are Lab settings. Noise disables carrier pitch. Processing uses 32, 48 or 96 kHz based on formant shift to keep the upper band centers below Nyquist, then returns to 16 kHz. Wet loudness is matched approximately with a capped gain. A target experiment would need lower processing rates or fewer bands and filters, plus measurements of filter state and CPU cost. |
+| [Codec2](https://github.com/drowe67/codec2/tree/06d4c11e699b0351765f10398abb4f663a984f36) | 1.2.0, `06d4c11e699b0351765f10398abb4f663a984f36`. LGPL-2.1, dynamically linked. | Uses 8 kHz encode/decode with separate states and zero-pads the final frame. The selector probes the linked library for modes. A target port would need codebook flash, state heap and per-frame CPU measurements, plus a separate LGPL distribution plan. |
+| [Soundpipe LPC](https://github.com/PaulBatchelor/Soundpipe/tree/3efb43bdabd0ed23b17c694292b5a79f1692a3ea) | 1.8.1 source revision `3efb43bdabd0ed23b17c694292b5a79f1692a3ea`, MIT. [openlpc carries its own notice](https://github.com/PaulBatchelor/Soundpipe/blob/3efb43bdabd0ed23b17c694292b5a79f1692a3ea/lib/openlpc/COPYRIGHT.txt). | The stock wrapper runs at 32 kHz and downsamples 4:1 to openlpc. Default frame size is 512 samples. The Lab bounds it to 128–640 for the fixed analysis buffers and compensates the wrapper's one-frame delay. The upstream notice is displayed in the Lab and copied into the build directory. Target evaluation would need frame CPU and buffer measurements plus notice preservation. |
+| [FFmpeg](https://ffmpeg.org/legal.html) | System executable. Homebrew 7.1 verified, built with GPL components. | Converts sample rates in the desktop pipeline. An embedded implementation would need its own sample-rate conversion dependency. |
+| [SAM](https://github.com/s-macke/SAM#license) | The named port's author explicitly provides no open-source license for the reverse-engineered original. | Integration is blocked pending confirmed rights or a separately approved implementation with clear rights. |
+
+Wet output uses a short edge envelope and peak-based headroom before PCM16
+conversion. Codec artifacts can occur within the phrase. The prior Diphone
+joins remain available for independent dry audition. ESP32-S3 memory,
+latency and redistribution for these desktop dependencies remain unverified.
+
+#### voclib Noise timing on ESP32-S3
+
+The standalone benchmark used the pinned voclib and “The water remembers
+everything.” from desktop Formant at 120 Hz. The fixture was resampled
+on the Mac to 97,600 float samples at 32 kHz (3.050 s). Settings were
+Noise carrier, 32 bands, six filters per band, 30 ms reaction time and
+1× formant shift. The DSP ran on one core of the ESP32-S3 at 160 MHz.
+
+| Path | Median of three | Range |
+| --- | --- | --- |
+| One voclib call, PCM buffers in PSRAM | 7.157224 s | 7.157222–7.157510 s |
+| 512-sample blocks in internal RAM, voclib calls only | 7.124838 s | 7.124836–7.124854 s |
+| Block input copy and noise generation | 33.188 ms | 33.183–33.189 ms |
+
+The full-buffer and block runs both reported output RMS 0.00264122.
+The Mac reference RMS was 0.00264123. The kernel used 84,880 bytes of
+internal filter state. The full-buffer run reserved 1,171,200 bytes of
+PSRAM for input, carrier and output. The block run used 6,144 bytes of
+internal PCM scratch in addition to filter state. TTS, output resampling,
+loudness matching, playback and production scheduling were outside the
+timed workload.
+
+The standalone app was built with ESP-IDF 5.5.1 and performance
+optimization using
+`IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -D COMPONENTS=main build`.
+The local test app and serial capture are in the ignored
+`build/voclib-esp32/` directory. The experiment used application-only
+flashing at 0x10000 with the installed partition table.
 
 ### Render path and assets
 

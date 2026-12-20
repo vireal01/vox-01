@@ -1463,6 +1463,38 @@ After reverting, the macOS build and five-engine smoke test passed.
 Eight CLI renders of “is” and the live v1 reference WAV matched the
 pre-trim renderer byte-for-byte.
 
+## Desktop Voice Lab DSP — host verified, listening open
+
+The approved desktop experiment adds eSpeak NG and independent voclib,
+Codec2 and Soundpipe LPC processing. SAM remains blocked by the named
+port's licensing status. See the [experiment guide](VOICE-ENGINE-EXPERIMENT.md#speech-post-processing)
+for versions, licenses and target port considerations.
+
+**Host** — `bash tools/voice_lab/start.sh --build-only` passed on Intel
+macOS. The existing `python3 -B tools/voice_lab/smoke.py build/voice-lab/render build/voice-lab/esp-picotts/pico/lang`
+passed. All six existing native entries produced identical WAVs for
+“The moon is blue.” compared with the pre-trim renderer. With the server
+running, `python3 -B tools/voice_lab/smoke_dsp.py http://127.0.0.1:18766`
+verified all 21 source/effect pairs in Free mode, Formant and PSOLA in
+Rhythm, all seven Codec2 modes, voclib shift boundaries and LPC frame-size
+bounds. Paired dry WAVs matched Bypass byte-for-byte. Wet PCM matched the
+dry frame count and stayed below full scale. Default processing on the
+test phrase took 434–740 ms for voclib, 338–391 ms for Codec2 and
+339–560 ms for LPC, including sample-rate conversion. Headless Chrome
+verified engine switching, DSP reset, dry playback, A capture and JSON
+export/import. Listening for intelligibility and characteristic artifacts
+remains open.
+
+**Target and device, voclib Noise benchmark** — The owner approved a
+temporary ESP32-S3 benchmark. A standalone ESP-IDF build flashed and ran
+with the same 32-band, six-filter Noise settings as the desktop test.
+For 3.050 s of prepared PCM, median voclib time on one 160 MHz core was
+7.157 s. The separate internal-RAM block path took 7.125 s in the
+kernel. See the [benchmark details](VOICE-ENGINE-EXPERIMENT.md#voclib-noise-timing-on-esp32-s3).
+The previous app was restored and esptool verified the application and
+partition table against the saved images. Full-pipeline latency and
+device listening remain open.
+
 ## Future milestones
 
 These are proposed scopes. Each needs explicit approval to become active.

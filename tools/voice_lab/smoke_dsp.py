@@ -1,0 +1,78 @@
+"""Check desktop speech and DSP against a running Voice Lab (pass its base URL)."""
+
+from array import array
+from io import BytesIO
+import json
+import sys
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+import wave
+
+
+BASE = sys.argv[1].rstrip("/")
+
+
+def render(preset, *, paired=False):
+    request = Request(BASE + "/api/render", json.dumps(dict(preset, includeDry=paired)).encode(),
+                      {"Content-Type": "application/json"})
+    with urlopen(request, timeout=30) as response:
+        return response.read(), response.headers
+
+
+def frames(wav, peak_limit):
+    with wave.open(BytesIO(wav), "rb") as stream:
+        assert (stream.getnchannels(), stream.getsampwidth(), stream.getframerate()) == (1, 2, 16000)
+        pcm = array("h", stream.readframes(stream.getnframes()))
+    peak = max(map(abs, pcm))
+    assert 0 < peak <= peak_limit, peak
+    return len(pcm)
+
+
+def check_effect(preset, effect, values, dry):
+    body, headers = render(dict(preset, dsp={"effect": effect, "controls": values}), paired=True)
+    split = int(headers["X-Wet-Bytes"])
+    wet, paired_dry = body[:split], body[split:]
+    assert paired_dry == dry and wet != dry
+    assert frames(wet, 31130) == frames(dry, 32768)
+    assert float(headers["X-DSP-Ms"]) > 0
+    return float(headers["X-DSP-Ms"])
+
+
+with urlopen(BASE + "/api/schema") as response:
+    schema = json.load(response)
+
+engines = ("formant", "psola", "pico", "phoneme", "diphone", "diphone-v1", "espeak")
+effects = ("voclib", "codec2", "lpc")
+for engine in engines:
+    preset = {"version": 1, "engine": engine, "mode": "free", "text": "The moon is blue."}
+    dry, _ = render(preset)
+    bypass, _ = render(dict(preset, dsp={"effect": "none", "controls": {}}))
+    assert bypass == dry
+    times = [check_effect(preset, effect, {}, dry) for effect in effects]
+    print(f"{engine:12s} " + " ".join(f"{effect} {elapsed:.1f} ms" for effect, elapsed in zip(effects, times)))
+
+preset = {"version": 1, "engine": "espeak", "mode": "free", "text": "This is a radio test.",
+          "controls": {"voice": "en-us", "pitch": 30, "speed": 190, "word_gap": 8, "amplitude": 80}}
+dry, _ = render(preset)
+for mode, _ in schema["dsp"]["codec2"][0]["options"]:
+    check_effect(preset, "codec2", {"codec_mode": mode}, dry)
+for shift in (0.25, 4):
+    check_effect(preset, "voclib", {"shift": shift, "bands": 96, "filters": 8, "carrier": 2}, dry)
+for frame_size in (128, 640):
+    check_effect(preset, "lpc", {"frame_size": frame_size}, dry)
+dry_mix, _ = render(dict(preset, dsp={"effect": "voclib", "controls": {"mix": 0}}))
+assert dry_mix == dry
+
+try:
+    render(dict(preset, dsp={"effect": "codec2", "controls": {"codec_mode": 7}}))
+except HTTPError as error:
+    assert error.code == 400
+else:
+    raise AssertionError("Invalid Codec2 mode was accepted.")
+
+for engine in ("formant", "psola"):
+    rhythm = {"version": 1, "engine": engine, "mode": "rhythm", "text": "The moon is blue."}
+    dry, _ = render(rhythm)
+    check_effect(rhythm, "lpc", {}, dry)
+
+print("Desktop DSP smoke passed.")

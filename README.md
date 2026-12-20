@@ -116,15 +116,17 @@ BOOT, tap EN/RESET, release BOOT, then retry flashing.
 
 ## Desktop Voice Lab
 
-On macOS, with Xcode Command Line Tools, Git and Python 3 installed:
+On macOS, with Xcode Command Line Tools, Git, Python 3 and Homebrew installed:
 
 ```sh
-bash tools/voice_lab/start.sh
+brew install espeak-ng ffmpeg && bash tools/voice_lab/start.sh
 ```
 
 Open the loopback URL printed by the server, normally
 `http://127.0.0.1:8765`. The first run downloads the pinned engines and
-resources into the ignored build directory. See the [Voice Lab controls and
+resources into the ignored build directory. Codec2 is built from its pin. If
+CMake is missing, the script installs it in a build-local Python environment.
+See the [Voice Lab controls and
 listening procedure](docs/VOICE-ENGINE-EXPERIMENT.md#desktop-voice-lab).
 
 ## Render a phrase and retrieve the WAV
