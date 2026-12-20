@@ -42,7 +42,9 @@ with urlopen(BASE + "/api/schema") as response:
     schema = json.load(response)
 
 engines = ("formant", "psola", "pico", "phoneme", "diphone", "diphone-v1", "espeak")
-effects = ("voclib", "codec2", "lpc")
+lightweight = ("granular", "frequency_shift", "wavefold", "feedback_delay",
+               "amplitude_mod", "sample_hold", "phase_distortion")
+effects = ("voclib", "codec2", "lpc", *lightweight)
 for engine in engines:
     preset = {"version": 1, "engine": engine, "mode": "free", "text": "The moon is blue."}
     dry, _ = render(preset)
@@ -63,6 +65,24 @@ for frame_size in (128, 640):
 dry_mix, _ = render(dict(preset, dsp={"effect": "voclib", "controls": {"mix": 0}}))
 assert dry_mix == dry
 
+for effect in lightweight:
+    fields = schema["dsp"][effect]
+    controls = {field["key"]: field["max"] for field in fields}
+    check_effect(preset, effect, controls, dry)
+    controls["mix"] = 0
+    dry_mix, _ = render(dict(preset, dsp={"effect": effect, "controls": controls}))
+    assert dry_mix == dry
+    controls["mix"] = 101
+    try:
+        render(dict(preset, dsp={"effect": effect, "controls": controls}))
+    except HTTPError as error:
+        assert error.code == 400
+    else:
+        raise AssertionError(f"Invalid mix was accepted by {effect}.")
+
+granular_preset = dict(preset, dsp={"effect": "granular", "controls": {}})
+assert render(granular_preset)[0] == render(granular_preset)[0]
+
 try:
     render(dict(preset, dsp={"effect": "codec2", "controls": {"codec_mode": 7}}))
 except HTTPError as error:
@@ -73,6 +93,7 @@ else:
 for engine in ("formant", "psola"):
     rhythm = {"version": 1, "engine": engine, "mode": "rhythm", "text": "The moon is blue."}
     dry, _ = render(rhythm)
-    check_effect(rhythm, "lpc", {}, dry)
+    for effect in ("lpc", *lightweight):
+        check_effect(rhythm, effect, {}, dry)
 
 print("Desktop DSP smoke passed.")

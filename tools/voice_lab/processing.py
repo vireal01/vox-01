@@ -65,6 +65,23 @@ class Processing:
             slider("mix", "Wet mix (%)", 0, 100, 100),
         ], "codec2": [select("codec_mode", "Codec mode", modes, modes[0][0])],
             "lpc": [slider("frame_size", "Frame size (samples at 8 kHz)", 128, 640, 512, 16)]}
+        self.effects.update({
+            "granular": [slider("grain_ms", "Grain size (ms)", 10, 160, 55),
+                         slider("scatter_ms", "Position scatter (ms)", 0, 150, 45),
+                         slider("grain_speed", "Grain playback ×", 0.5, 2.0, 0.85, 0.01)],
+            "frequency_shift": [slider("shift_hz", "Frequency shift (Hz)", -1000, 1000, 115)],
+            "wavefold": [slider("drive", "Drive ×", 1.0, 24.0, 8.0, 0.1)],
+            "feedback_delay": [slider("delay_ms", "Delay (ms)", 5, 500, 94),
+                               slider("feedback", "Feedback (%)", 0, 95, 78)],
+            "amplitude_mod": [slider("rate_hz", "Rate (Hz)", 0.5, 200.0, 18.0, 0.5),
+                              slider("depth", "Depth (%)", 0, 100, 85)],
+            "sample_hold": [slider("hold_hz", "Update rate (Hz)", 100, 16000, 1750)],
+            "phase_distortion": [slider("rate_hz", "Modulation rate (Hz)", 0.5, 200.0, 45.0, 0.5),
+                                 slider("depth", "Depth (%)", 0, 98, 94)],
+        })
+        for effect in self.effects.keys() - {"none", "voclib", "codec2", "lpc"}:
+            self.effects[effect].append(slider("mix", "Wet mix (%)", 0, 100,
+                                               50 if effect == "feedback_delay" else 100))
         self.effects = {effect: [dict(field, group="Effect") for field in fields]
                         for effect, fields in self.effects.items()}
 
@@ -126,7 +143,7 @@ class Processing:
         return self.wav(pcm)
 
     def apply(self, dry, effect, values):
-        if effect == "none" or (effect == "voclib" and values["mix"] == 0):
+        if effect == "none" or values.get("mix") == 0:
             return dry
         with wave.open(BytesIO(dry), "rb") as stream:
             if (stream.getnchannels(), stream.getsampwidth(), stream.getframerate()) != (1, 2, 16000):
@@ -141,20 +158,20 @@ class Processing:
             rate = 32000 if shift <= 1.25 else 48000 if shift <= 2 else 96000
             args.append(str(rate))
         else:
-            rate = 8000 if effect == "codec2" else 32000
+            rate = {"codec2": 8000, "lpc": 32000}.get(effect, 16000)
         audio = self.convert(source.tobytes(), 16000, rate)
         wet = array("f", self.convert(run([self.helper, effect, *args], audio), rate, 16000))
         # An odd frame count can round at the 8 kHz conversion boundary.
         count = len(source)
         wet = wet[:count]
         wet.extend([0.0] * (count - len(wet)))
+        mix = values.get("mix", 100) / 100
         if effect == "voclib":
-            mix = values["mix"] / 100
             dry_energy = sum(sample * sample for sample in source)
             wet_energy = sum(sample * sample for sample in wet)
             gain = min(32, math.sqrt(dry_energy / wet_energy)) if wet_energy else 1
         else:
-            mix = gain = 1
+            gain = 1
         # Apply a short envelope to the processed signal at the WAV boundaries.
         return self.wav(source[i] * (1 - mix) + wet[i] * mix * gain * min(1, i / 48, (count - 1 - i) / 48)
                         for i in range(count))

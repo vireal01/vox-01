@@ -72,6 +72,20 @@ current render. Select **None / Bypass** to export or capture dry audio.
 **Reset DSP controls** restores the selected effect's defaults.
 Switching TTS engines retains the selected DSP and its values.
 
+These desktop effects process the Lab's 16 kHz audio directly and each
+has a **Wet mix** slider. Set the mix to zero for the original WAV. They
+are alternatives in the effect selector and preserve phrase length.
+
+| Effect | Controls and behavior |
+| --- | --- |
+| Granular synthesis | Overlapping windowed grains with adjustable size, position scatter and playback speed. The scatter repeats for identical renders. |
+| Frequency Shifter | Adds a signed Hz offset using a windowed Hilbert filter. The frequency offset applies across the voice spectrum. |
+| Wavefolding | Drive pushes the waveform into repeated folds, adding harmonics. |
+| Feedback Delay | Adjustable delay and feedback. The wet signal starts at the first echo. The WAV ends at the original phrase boundary. |
+| Amplitude Modulation | A sinusoidal envelope with adjustable rate and depth. |
+| Sample & Hold | The update rate sets how long the waveform holds each captured sample. |
+| Phase Distortion | Modulates a first-order all-pass filter. Modulation rate and depth change the phase response over time. |
+
 | Dependency | Version and license | Lab behavior and ESP32-S3 considerations |
 | --- | --- | --- |
 | [eSpeak NG](https://github.com/espeak-ng/espeak-ng/tree/1.52.0) | Local Homebrew 1.52.0 verified. GPL-3.0-or-later engine with separately licensed files. | Uses the installed data and lists built-in voices and variants. Lab caps word gap at 100 units to bound preview length. A target port would need an API integration, a voice-data and dictionary budget, and distribution review. |

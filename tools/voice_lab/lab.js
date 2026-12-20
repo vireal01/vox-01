@@ -11,7 +11,14 @@ const engines = {
   diphone: "DiphoneVocoder",
   "diphone-v1": "DiphoneVocoder v1",
 };
-const effects = {none: "Bypass", voclib: "voclib", codec2: "Codec2", lpc: "LPC10 / Soundpipe"};
+const effects = {none: "Bypass", voclib: "voclib", codec2: "Codec2", lpc: "LPC10 / Soundpipe",
+  granular: "Granular synthesis",
+  frequency_shift: "Frequency Shifter",
+  wavefold: "Wavefolding",
+  feedback_delay: "Feedback Delay",
+  amplitude_mod: "Amplitude Modulation",
+  sample_hold: "Sample & Hold",
+  phase_distortion: "Phase Distortion"};
 const notes = {
   espeak: "Local eSpeak NG voices and variants. Free mode.",
   formant: "Formant and phoneme controls are available in Free and Rhythm.",

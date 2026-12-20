@@ -10,6 +10,8 @@
 #include <string_view>
 #include <vector>
 
+#include "effects.hpp"
+
 extern "C" {
 #include "codec2.h"
 #include "soundpipe.h"
@@ -121,7 +123,8 @@ int main(int argc, char** argv) try {
     if (command == "voclib" && argc == 9) vocode(audio, argv + 2);
     else if (command == "codec2" && argc == 3) roundtrip_codec(audio, std::stoi(argv[2]));
     else if (command == "lpc" && argc == 3) lpc_roundtrip(audio, std::stoi(argv[2]));
-    else throw std::runtime_error("Invalid DSP command.");
+    else if (!voice_lab::apply_effect(audio, command, argc - 2, argv + 2))
+        throw std::runtime_error("Invalid DSP command.");
     for (const float sample : audio)
         if (!std::isfinite(sample)) throw std::runtime_error("DSP returned non-finite audio.");
     return std::fwrite(audio.data(), sizeof(float), audio.size(), stdout) == audio.size() ? 0 : 1;

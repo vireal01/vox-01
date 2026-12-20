@@ -1495,6 +1495,29 @@ The previous app was restored and esptool verified the application and
 partition table against the saved images. Full-pipeline latency and
 device listening remain open.
 
+### Seven additional desktop effects — host verified, listening open
+
+Granular synthesis, Frequency Shifter, Wavefolding, Feedback Delay,
+Amplitude Modulation, Sample & Hold and Phase Distortion are available in
+the DSP selector. See the [experiment guide](VOICE-ENGINE-EXPERIMENT.md#speech-post-processing)
+for controls and render behavior.
+
+**Host** — `bash tools/voice_lab/start.sh --build-only` and
+`python3 -B tools/voice_lab/smoke.py build/voice-lab/render build/voice-lab/esp-picotts/pico/lang`
+passed. `python3 -Bu tools/voice_lab/smoke_dsp.py http://127.0.0.1:18766`
+verified all 70 engine/effect pairs in Free mode, the seven new effects
+with Formant and PSOLA in Rhythm, paired Dry/Wet, upper control bounds,
+deterministic granular output and byte-identical zero mix. The new
+effects took 33–78 ms of server-side DSP time on Intel macOS for
+“The moon is blue.” across the seven engines. A tone and impulse check
+verified signed frequency shift and feedback tap timing. Headless Chrome
+verified the selector, a Frequency Shifter preset with an edited value,
+reset, rendering, dry playback, A capture and JSON export/import.
+
+**Target and device** — Desktop experiment. No target build or device
+measurement for these effects. Next action is to audition them and
+select candidates for an ESP32-S3 timing experiment.
+
 ## Future milestones
 
 These are proposed scopes. Each needs explicit approval to become active.
