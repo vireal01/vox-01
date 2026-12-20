@@ -125,7 +125,7 @@ phonemes. Presets with custom hidden values or phoneme overrides open in
 Advanced to preserve their settings. Use Advanced for the fixed-duration
 audition procedure below.
 
-### Eight panel candidates
+### Seven panel candidates
 
 The **Panel candidates · dark to bright** group under Formant voices is
 ordered as proposed for the third knob, from the counterclockwise end to
@@ -134,20 +134,20 @@ the clockwise end.
 | Position | Candidate | Mouth | Throat | Spectral tilt | Voicing |
 | ---: | --- | ---: | ---: | ---: | ---: |
 | 1 | Sub | 0.62 | 0.68 | 0.97 | 1.00 |
-| 2 | Hollow | 0.75 | 0.78 | 0.92 | 1.00 |
-| 3 | Velvet | 0.87 | 0.90 | 0.86 | 0.96 |
-| 4 | Neutral | 1.00 | 1.00 | 0.80 | 1.00 |
-| 5 | Forward | 1.08 | 1.12 | 0.71 | 1.00 |
-| 6 | Bright | 1.20 | 1.24 | 0.60 | 1.00 |
+| 2 | Velvet | 0.87 | 0.90 | 0.86 | 0.96 |
+| 3 | Neutral | 1.00 | 1.00 | 0.80 | 1.00 |
+| 4 | Forward | 1.08 | 1.12 | 0.71 | 1.00 |
+| 5 | Bright | 1.20 | 1.24 | 0.60 | 1.00 |
+| 6 | Glass | 1.43 | 1.53 | 0.34 | 1.00 |
 | 7 | Thin | 1.28 | 1.39 | 0.47 | 0.91 |
-| 8 | Glass | 1.43 | 1.53 | 0.34 | 1.00 |
 
-The order follows the resonance settings and spectral tilt, from darker
-to brighter at a common fundamental. Each selection keeps the current
+The order runs from darker to brighter at a common fundamental, with Glass
+before Thin based on listening. Hollow was dropped because it sounded too
+similar to Sub. Each selection keeps the current
 Pitch and speedScale and sets Modifier to None. Start comparisons at
 120 Hz and speedScale 1.0. Neutral is the proposed starting slot. Compare
 adjacent positions at the same phrase and pitch before freezing the order.
-The proposal uses eight contiguous positions on the third knob, with
+The proposal uses seven contiguous positions on the third knob, with
 Pitch staying on its own control. The desktop candidates are ready for
 listening before any firmware mapping is selected.
 
