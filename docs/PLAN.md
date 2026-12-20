@@ -1456,10 +1456,12 @@ The firmware Diphone renderer keeps the standard joins.
 **Desktop Diphone vowel onset** — The owner heard no clear improvement
 from v1 joins on “is.” Inspection of the matching ADPCM unit exposed excess
 leading silence in SIL_IH. A v1-only prefix correction moved the measured
-onset from 80 to 50 ms at Native and 30 ms crossfade. Total output duration
-stayed at 318 ms. The macOS build and five-engine smoke test, including the
-new onset assertion, passed. The live API matched the updated local WAV.
-Audible improvement is still unverified.
+onset from 80 to 50 ms, but the owner heard a sharper artifact. The prefix
+correction was reverted and the original v1 join experiment remains available.
+
+After reverting, the macOS build and five-engine smoke test passed.
+Eight CLI renders of “is” and the live v1 reference WAV matched the
+pre-trim renderer byte-for-byte.
 
 ## Future milestones
 

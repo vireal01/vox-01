@@ -175,12 +175,9 @@ The word “is” is a reference for audition. G2P resolves it to IH and Z,
 so it exercises both a shared-vowel join and a consonant join.
 
 For “is,” the embedded SIL_IH recording matches the upstream ADPCM
-asset byte-for-byte. Its vowel becomes strong around 80 ms, while the
-original duration ceiling for SIL_IH is 105 ms (50 ms plus half of IH).
-The desktop v1 path now checks the leading energy in 5 ms blocks for
-silence-to-vowel units and retains up to 50 ms before onset, prior to
-applying the timing ceiling. It leaves detection failures and the
-non-vowel units on the existing path.
+asset byte-for-byte, and its vowel becomes strong around 80 ms. A desktop
+trial that removed 30 ms of the leading silence made the word sound
+sharper to the owner, so the trial was reverted.
 
 ### Compact Formant preset search
 
