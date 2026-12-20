@@ -115,6 +115,22 @@ idf_component_register(
                   esp_system esp_timer spi_flash heap freertos log esp_driver_uart esp_driver_usb_serial_jtag mbedtls picotts vfs
 )
 
+# Keep the firmware processors at the same MIT-licensed pin as Voice Lab.
+include(FetchContent)
+set(daisy_revision "2c72eaf9eac5fc0dca1919d65d606da907832618")
+FetchContent_Declare(vox_daisysp
+    GIT_REPOSITORY https://github.com/daisyAudio/DaisySP.git
+    GIT_TAG "${daisy_revision}"
+    GIT_SUBMODULES ""
+    SOURCE_SUBDIR Source)
+FetchContent_MakeAvailable(vox_daisysp)
+check_voice_checkout("${vox_daisysp_SOURCE_DIR}" "${daisy_revision}")
+set(daisy_source "${vox_daisysp_SOURCE_DIR}/Source")
+target_sources(${COMPONENT_LIB} PRIVATE "audio/panel_fx.cpp"
+    "${daisy_source}/Effects/flanger.cpp" "${daisy_source}/Effects/chorus.cpp")
+target_include_directories(${COMPONENT_LIB} SYSTEM PRIVATE
+    "${daisy_source}" "${daisy_source}/Utility")
+
 set(pack_root "${CMAKE_CURRENT_LIST_DIR}/..")
 set(pack_compiler "${pack_root}/scripts/build_phrase_packs.py")
 set(pack_directory "${pack_root}/assets/text")

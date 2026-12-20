@@ -129,6 +129,16 @@ conversion. Codec artifacts can occur within the phrase. The prior Diphone
 joins remain available for independent dry audition. ESP32-S3 memory,
 latency and redistribution for these desktop dependencies remain unverified.
 
+#### Firmware Flanger → Chorus preset
+
+The [right pot](FORMANT-CONTROLS.md) selects the chain on the ESP32-S3.
+It uses the same pinned MIT DaisySP modules as the Lab. Both use a
+0.35 Hz LFO, 75% modulation depth and 100% wet mix. Flanger uses 2.8 ms
+delay and 60% feedback. Chorus uses 16 ms delay and 20% feedback.
+Firmware builds fetch the pinned DaisySP checkout through CMake.
+To reuse a local checkout at the same pin, set
+`-DFETCHCONTENT_SOURCE_DIR_VOX_DAISYSP=/path/to/DaisySP`.
+
 #### voclib Noise timing on ESP32-S3
 
 The standalone benchmark used the pinned voclib and “The water remembers
@@ -221,13 +231,13 @@ Use Free mode for playback. The controls are:
 | --- | --- | --- |
 | Left | Unit resampling | 55–165 on a nominal 110 Hz reference, with Native at center |
 | Center | Speed | 0.5–2.0× with 1.0 at center |
-| Right | Gain | 0–100% |
+| Right | Preset | Original / FLG+CHORUS |
 
 Unit resampling changes the source read step inside each unit. A value of
 98 reads source samples at 98/110 of the native step, while the unit
 timing budget stays in place. Unit limit sets a duration in milliseconds
 for individual units, capped by the available audio, and overrides Speed.
-The panel leaves Unit limit on Auto and uses the pinned join defaults.
+The panel leaves Unit limit on Auto, gain at 100% and uses the pinned join defaults.
 
 Build with the usual pinned Pico and TinyTTSTools checkouts. Use the
 existing large-app partition profile for this 3,166,320-byte build. It

@@ -171,10 +171,9 @@ confirm or hold for one second to cancel. Direction displays Memory.
 
 The Voice button cycles the renderer in this order: **Pico → Formant →
 PSOLA → Pico**. The main menu's Voice row shows the active renderer; tap on
-that row does not open a submenu. Pico has no selectable voice presets in this
-firmware. Its Pitch/Rate/Gain and the Formant/PSOLA controls are shown on the
-OLED when a pot moves. See the [Pico mapping](sample/README.md#controls) and
-[Formant/PSOLA mapping](docs/FORMANT-CONTROLS.md).
+that row does not open a submenu. The right pot chooses presets and the
+OLED shows the three controls when a pot moves. See the
+[panel mapping](docs/FORMANT-CONTROLS.md).
 
 ## Edit procedural text packs
 

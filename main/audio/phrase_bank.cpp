@@ -13,6 +13,7 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "speech_synthesizer.hpp"
+#include "panel_fx.hpp"
 #include "controls/pot_diagnostics.hpp"
 #ifdef VOX_TTS_TOOLS
 #include "experiment_tools.hpp"
@@ -61,7 +62,7 @@ voice_experiment::PhonemeParams read_phoneme_controls(voice::ToolsPreset preset)
     if (pot::ready()) {
         params.pitch_hz = voice::tools_pitch_hz(pots[0]);
         if (!formant) params.speed = 0.5F + 0.015F * static_cast<float>(pots[1]);
-        params.voicing = static_cast<float>(formant ? pots[1] : pots[2]) / 100.0F;
+        if (formant) params.voicing = pots[1] / 100.0F;
     }
     return params;
 }
@@ -293,7 +294,7 @@ void produce(void*)
                 selection.tools_preset == voice::ToolsPreset::diphone) {
                 const auto pots = pot::left_to_right(pot::percentages());
                 const auto params = pot::ready()
-                    ? voice_experiment::diphone_panel_controls(pots[0], pots[1], pots[2])
+                    ? voice_experiment::diphone_panel_controls(pots[0], pots[1], 100)
                     : voice_experiment::DiphoneControls{};
                 const auto start = esp_timer_get_time();
                 const auto result = voice_experiment::render_diphone(
@@ -344,8 +345,6 @@ void produce(void*)
                     const auto pots = pot::left_to_right(pot::percentages());
                     synthesis.pitch_percent = 50 + (150 * pots[0] + 50) / 100;
                     synthesis.rate_percent = 20 + (230 * pots[1] + 50) / 100;
-                    // A 0–200% span keeps the full pot travel useful around 100%.
-                    synthesis.gain_percent = 2 * pots[2];
                 }
                 err = speech::synthesize(phrase.text.data(), slot->storage, phrase.audio,
                                          synthesis);
@@ -361,6 +360,16 @@ void produce(void*)
                     phrase.text = pending.fallback;
                     err = speech::synthesize(phrase.text.data(), slot->storage, phrase.audio,
                                              preset.synthesis);
+                }
+            }
+            if (err == ESP_OK && selection.panel_fx) {
+                const auto fx_started = esp_timer_get_time();
+                if (phrase.audio.sample_rate_hz != 16000 ||
+                    !voice::apply_panel_fx(slot->storage.first(phrase.audio.samples.size()))) {
+                    err = ESP_FAIL;
+                } else {
+                    ESP_LOGI(kTag, "FLG+CHORUS render_us=%" PRId64 " frames=%zu",
+                             esp_timer_get_time() - fx_started, phrase.audio.samples.size());
                 }
             }
             if (err != ESP_OK) {
@@ -444,7 +453,7 @@ esp_err_t phrase_bank::start()
 
 bool phrase_bank::select(topics::Topic topic, voice::PresetId preset, voice::Engine engine,
                          voice::ToolsPreset tools_preset, std::uint32_t controls_revision,
-                         std::optional<voice_experiment::RhythmConfig> rhythm, std::size_t formant_preset)
+                         std::optional<voice_experiment::RhythmConfig> rhythm, std::size_t formant_preset, bool panel_fx)
 {
     if (!producer) {
         return false;
@@ -456,7 +465,7 @@ bool phrase_bank::select(topics::Topic topic, voice::PresetId preset, voice::Eng
                 slot->phrase.audio = {};
                 recycle(slot);
                 return text;
-            }, engine, tools_preset, controls_revision, rhythm, formant_preset)) {
+            }, engine, tools_preset, controls_revision, rhythm, formant_preset, panel_fx)) {
             return false;
         }
         rhythm_preparation = rhythm && !rhythm_supported(ready.selection())

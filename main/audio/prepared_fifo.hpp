@@ -27,6 +27,7 @@ struct Selection {
     std::uint32_t controls_revision = 0;
     std::optional<voice_experiment::RhythmConfig> rhythm;
     std::size_t formant_preset = voice::kDefaultFormantPreset;
+    bool panel_fx = false;
     bool operator==(const Selection&) const = default;
 };
 
@@ -61,16 +62,16 @@ public:
                 voice::ToolsPreset tools_preset = voice::ToolsPreset::psola,
                 std::uint32_t controls_revision = 0,
                 std::optional<voice_experiment::RhythmConfig> rhythm = {},
-                std::size_t formant_preset = voice::kDefaultFormantPreset)
+                std::size_t formant_preset = voice::kDefaultFormantPreset, bool panel_fx = false)
     {
         if (selection_.topic == topic && selection_.preset == preset && selection_.engine == engine &&
             selection_.tools_preset == tools_preset && selection_.controls_revision == controls_revision &&
-            selection_.rhythm == rhythm && selection_.formant_preset == formant_preset) {
+            selection_.rhythm == rhythm && selection_.formant_preset == formant_preset && selection_.panel_fx == panel_fx) {
             return false;
         }
         const bool topic_changed = selection_.topic != topic;
         selection_ = {topic, preset, selection_.revision + 1,
-                      selection_.topic_revision + topic_changed, engine, tools_preset, controls_revision, rhythm, formant_preset};
+                      selection_.topic_revision + topic_changed, engine, tools_preset, controls_revision, rhythm, formant_preset, panel_fx};
         if (topic_changed) {
             pending_ = {};
             pending_count_ = 0;

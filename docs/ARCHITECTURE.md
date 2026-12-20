@@ -88,14 +88,16 @@ uses a separate 12 MiB app partition. See the
 
 The optional TinyTTSTools integration provides Formant and PSOLA alongside
 PicoTTS. The physical Voice button cycles Pico → Formant → PSOLA → Pico, and
-the main menu displays the current renderer inline. There is no separate
-engine/preset screen or selectable Pico preset. Formant maps the pots to
-pitch, voicing and a seven-zone preset selector, PSOLA to pitch, speed and
-voicing, and Pico to pitch, rate and gain. Formant's selected preset is part
-of the phrase FIFO selection. Movement within the current preset zone
-keeps the existing selection, while changes to the preset, continuous
-controls or engine invalidate stale prepared PCM. Current playback
-continues with its original settings.
+the main menu displays the current renderer inline. The right pot selects a
+preset for each renderer. See the [panel mapping](FORMANT-CONTROLS.md).
+
+The phrase FIFO selection carries the Formant timbre and a flag for the
+Flanger → Chorus chain. The producer applies the chain to 16 kHz PCM before
+publication, using the pinned MIT DaisySP processors with Voice Lab defaults.
+A render uses an internal delay state and one temporary float buffer in
+PSRAM. Frame count and viseme timing stay aligned. A selection change
+invalidates stale prepared PCM. Current playback continues with the audio it
+already owns.
 The opt-in Diphone build uses the same prepared phrase slots and native
 whole-sequence adapter as Voice Lab. Both renderers use a two-block ADPCM
 cache over the immutable pinned bank. The [Diphone experiment](VOICE-ENGINE-EXPERIMENT.md#diphone-on-esp32-s3)

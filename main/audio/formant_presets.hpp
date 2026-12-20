@@ -28,19 +28,33 @@ inline constexpr std::array kFormantPresets{
 };
 inline constexpr std::size_t kDefaultFormantPreset = 2;
 
-constexpr std::size_t formant_preset_zone(int percent)
+inline constexpr std::size_t kFormantFxPreset = kFormantPresets.size();
+inline constexpr std::size_t kFormantPanelCount = kFormantFxPreset + 1;
+inline constexpr std::string_view kPanelFxName = "FLG+CHORUS";
+
+constexpr std::size_t panel_preset_zone(int percent, std::size_t count)
 {
     const auto position = static_cast<std::size_t>(std::clamp(percent, 0, 100));
-    return std::min(position * kFormantPresets.size() / 100, kFormantPresets.size() - 1);
+    return std::min(position * count / 100, count - 1);
+}
+
+constexpr std::size_t panel_preset_at(int percent, std::optional<std::size_t> current, std::size_t count)
+{
+    const auto candidate = panel_preset_zone(percent, count);
+    if (!current || candidate == *current) return candidate;
+    // One percentage point of hysteresis past the boundary in either direction.
+    return candidate > *current ? std::max(*current, panel_preset_zone(percent - 1, count))
+                                : std::min(*current, panel_preset_zone(percent + 1, count));
+}
+
+constexpr std::size_t formant_preset_zone(int percent)
+{
+    return panel_preset_zone(percent, kFormantPanelCount);
 }
 
 constexpr std::size_t formant_preset_at(int percent, std::optional<std::size_t> current)
 {
-    const auto candidate = formant_preset_zone(percent);
-    if (!current || candidate == *current) return candidate;
-    // One percentage point of hysteresis past the boundary in either direction.
-    return candidate > *current ? std::max(*current, formant_preset_zone(percent - 1))
-                                : std::min(*current, formant_preset_zone(percent + 1));
+    return panel_preset_at(percent, current, kFormantPanelCount);
 }
 
 constexpr float tools_pitch_hz(int percent) { return 80.0F + 1.4F * percent; }

@@ -1558,6 +1558,41 @@ restores the disabled state.
 **Target and device** — Desktop implementation. Next action is to audition
 chains in Voice Lab.
 
+### Firmware Flanger → Chorus preset — flashed and rendered on ESP32-S3
+
+The right knob selects presets for all enabled voices. Formant adds an
+eighth zone for Neutral with effects. Pico, PSOLA, Diphone and optional
+CMU use Original and FLG+CHORUS. See [panel controls](FORMANT-CONTROLS.md)
+and [DSP defaults](VOICE-ENGINE-EXPERIMENT.md#firmware-flanger--chorus-preset).
+
+**Host** — Apple Clang C++20 with `-Wall -Wextra -Werror` built and ran
+`formant_preset_test`, `voice_preset_selection_test` (standard and
+Diphone profiles), `topic_selection_test`, `potentiometer_test` and
+`panel_controls_test`. The firmware DSP compiled on the Mac with
+allocation and scheduler stubs. Twice rendering the same 37,120-frame
+Pico fixture gave identical PCM. Against the desktop chain on that same
+fixture the maximum difference was one PCM16 LSB.
+
+**Target** — ESP-IDF 5.5.1 built a 3,168,896-byte application with
+the 12 MiB factory partition. Build command with the pinned checkouts:
+
+```sh
+IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B build/panel-fx-target \
+  -D "SDKCONFIG=$PWD/build/panel-fx-target/sdkconfig" \
+  -D "SDKCONFIG_DEFAULTS=$PWD/sdkconfig.defaults;$PWD/main/experiments/sdkconfig.cmu" \
+  -D COMPONENTS=main -D "EXTRA_COMPONENT_DIRS=$PICO_CHECKOUT" \
+  -D "VOX_TTS_TOOLS_DIR=$TOOLS" -D VOX_DIPHONE=ON \
+  -D "FETCHCONTENT_SOURCE_DIR_VOX_DAISYSP=$DAISYSP" build
+```
+
+**Device** — Esptool v4.14.0 verified the existing partition table at
+0x8000, wrote the application at 0x10000 using `write_flash @app-flash_args`,
+and confirmed its digest with `verify_flash 0x10000 vox-01.bin`. On boot,
+the right pot selected FLG+CHORUS for Pico. The device prepared 15,424
+and 19,264 frames with 160.156 and 201.592 ms of DSP time, including
+cooperative yields. Listening on the DAC and exercising the new presets
+on the other engines remain open.
+
 ## Future milestones
 
 These are proposed scopes. Each needs explicit approval to become active.
