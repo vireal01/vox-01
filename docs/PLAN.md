@@ -1369,6 +1369,13 @@ Pitch and speedScale. All seven rendered at 120 Hz in Free and Rhythm,
 with zero full-scale PCM samples and 32,000 frames per Rhythm render.
 The owner removed Hollow after listening and placed Glass before Thin.
 
+**Phrase editor** — The lab builds the four firmware phrase packs and
+offers their procedural generator beside the editor. `bash tools/voice_lab/start.sh --build-only`,
+the five-engine smoke test and the four Python phrase-pack tests passed.
+Loopback checks generated and rendered each topic in Formant Free and
+Rhythm, PSOLA Rhythm and Pico Free. Chrome verified that Generate fills the
+editor and Auto-preview plays the generated phrase.
+
 **Target** — ESP-IDF v5.5.1 built the existing Pico/Formant/PSOLA profile,
 producing a 2,101,584-byte app, using the pinned Pico component checkout
 and TinyTTSTools:

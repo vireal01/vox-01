@@ -31,6 +31,14 @@ the browser. The server uses Python's standard library.
    individual phones, select **Analyze phrase** and choose a numbered phone.
    **Use phrase values** clears that phone's override.
 
+Choose **Topic** beside the phrase editor and click **Generate phrase** to
+fill it with a new line from the firmware's Cyberpunk, AI, Glitch or Space
+pack. The lab builds those packs with the firmware's compiler and runs the
+same procedural generator with a fresh seed for each request. In Rhythm it
+tries progressively shorter phrases against the selected engine's timing
+profile and current scheduler settings. Generated text stays editable and
+triggers playback when **Auto-preview** is enabled.
+
 | Engine | Free | Rhythm |
 | --- | --- | --- |
 | Formant | All 42 native voice fields, plus pitch, speed, duration, gain, voicing, three F0 ratios and applicable modifiers per phoneme. | Same timbre and prosody path with scheduler-owned durations. |

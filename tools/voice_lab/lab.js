@@ -82,7 +82,7 @@ function randomizeVoice() {
 const storageKey = "vox01.voiceLab.presets.v1";
 const audio = new Audio();
 const slots = {a: null, b: null};
-let schema, state, latest, renderRequest, phoneRequest, previewTimer, audioUrl;
+let schema, state, latest, renderRequest, phoneRequest, generationRequest, previewTimer, audioUrl;
 
 function status(message, error = false) {
   $("status").textContent = message;
@@ -126,6 +126,8 @@ function stopAudio() {
 }
 
 function cancelPreview() {
+  generationRequest?.abort();
+  generationRequest = null;
   clearTimeout(previewTimer);
   renderRequest?.abort();
   renderRequest = null;
@@ -185,6 +187,26 @@ async function render() {
       renderRequest = null;
       status(error.message, true);
     }
+  }
+}
+
+async function generatePhrase() {
+  invalidate(false);
+  const request = new AbortController();
+  generationRequest = request;
+  status("Generating phrase…");
+  try {
+    const payload = {...snapshot(), topic: Number($("phrase-topic").value)};
+    const response = await post("/api/generate", payload, request.signal);
+    const phrase = await response.json();
+    if (generationRequest !== request) return;
+    generationRequest = null;
+    $("text").value = phrase;
+    $("text").dispatchEvent(new Event("input"));
+  } catch (error) {
+    if (generationRequest !== request) return;
+    generationRequest = null;
+    status(error.message, true);
   }
 }
 
@@ -514,6 +536,7 @@ async function start() {
     invalidate();
   };
   $("auto").onchange = () => { if (!$("auto").checked) clearTimeout(previewTimer); };
+  $("generate").onclick = generatePhrase;
   $("render").onclick = render;
   $("play").onclick = () => {
     cancelPreview();

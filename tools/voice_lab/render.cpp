@@ -15,6 +15,8 @@
 #include "TinyTTSTools/SoundDictionary/DiphoneWAVDictionary.h"
 #include "TinyTTSTools/Vocoder/DiphoneVocoder.h"
 #include "TinyTTSTools/Vocoder/PhonemeVocoder.h"
+#include "text/procedural.hpp"
+#include "text/topic.hpp"
 #include "transport/wav_header.hpp"
 
 namespace {
@@ -158,15 +160,46 @@ RenderResult render_units(Synth& synth, const Concatenation& settings, std::stri
          .duration_ms = settings.unit_duration_ms, .volume = settings.volume}, pcm);
 }
 
+void generate_phrase(Arguments& args, std::string_view previous, bool rhythm, bool formant) {
+    unsigned topic = 0;
+    std::uint32_t seed = 0;
+    auto read = args.reader();
+    read("", "topic", topic, 0, topics::kNames.size() - 1, 1);
+    read("", "seed", seed, 0, UINT32_MAX, 1);
+    RhythmConfig config;
+    if (rhythm) rhythm_fields(config, args.reader("rhythm."));
+    args.check_empty();
+
+    const auto profile = duration_profile(formant ? DurationEngine::formant : DurationEngine::psola);
+    text_generator::Generator generator(seed);
+    for (unsigned attempt = 0; attempt < 32; ++attempt) {
+        const auto limit = static_cast<std::uint8_t>(5 - attempt / 8);
+        const auto result = generator.generate(
+            {.topic = static_cast<text_generator::PackId>(topic), .max_words = limit});
+        if (result.status != text_generator::Status::ok || previous == result.text.data()) continue;
+        if (rhythm) {
+            AnalyzedPhrase phrase;
+            SpeechPlan plan;
+            if (analyze_phrase(result.text.data(), phrase) != PlanStatus::ok ||
+                schedule(phrase, config, profile, sample_rate, max_frames, plan) != PlanStatus::ok)
+                continue;
+        }
+        std::cout << std::quoted(result.text.data()) << '\n';
+        return;
+    }
+    throw std::runtime_error(rhythm ? "No generated phrase fits this rhythm. Try more beats or a different pattern."
+                                    : "No new phrase found for this topic. Try again.");
+}
+
 int run(int argc, char** argv) {
     if (argc == 2 && std::string_view(argv[1]) == "schema") {
         schema();
         return 0;
     }
-    if (argc < 5) throw std::runtime_error("Usage: render {render|phones} ENGINE {free|rhythm} PICO_RESOURCES [key=value ...]");
+    if (argc < 5) throw std::runtime_error("Usage: render {render|phones|generate} ENGINE {free|rhythm} PICO_RESOURCES [key=value ...]");
     const std::string_view command = argv[1], engine = argv[2], mode = argv[3];
     const bool formant = engine == "formant", psola = engine == "psola", rhythm = mode == "rhythm";
-    if (command != "render" && command != "phones") throw std::runtime_error("Unknown command.");
+    if (command != "render" && command != "phones" && command != "generate") throw std::runtime_error("Unknown command.");
     if (!formant && !psola && engine != "pico" && engine != "phoneme" && engine != "diphone")
         throw std::runtime_error("Unknown engine.");
     if ((!rhythm && mode != "free") || (rhythm && !formant && !psola))
@@ -175,7 +208,8 @@ int run(int argc, char** argv) {
     std::string text;
     char c;
     while (text.size() <= 511 && std::cin.get(c)) text += c;
-    if (text.find_first_not_of(" \t\r\n") == text.npos || text.size() > 511 || text.find('\0') != text.npos)
+    if ((command != "generate" && text.find_first_not_of(" \t\r\n") == text.npos) ||
+        text.size() > 511 || text.find('\0') != text.npos)
         throw std::runtime_error("Enter a phrase of 1–511 UTF-8 bytes.");
     const auto started = std::chrono::steady_clock::now();
 
@@ -185,6 +219,10 @@ int run(int argc, char** argv) {
         const auto sep = param.find('=');
         if (sep == param.npos || !args.values.emplace(param.substr(0, sep), param.substr(sep + 1)).second)
             throw std::runtime_error("Invalid or duplicate control.");
+    }
+    if (command == "generate") {
+        generate_phrase(args, text, rhythm, formant);
+        return 0;
     }
     AnalyzedPhrase analyzed;
     std::vector<std::string> phones;

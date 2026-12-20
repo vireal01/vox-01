@@ -25,6 +25,13 @@
     </div>
     <p id="engine-note" class="note"></p>
     <label class="phrase">Phrase <textarea id="text" rows="2" maxlength="511">The moon is blue.</textarea></label>
+    <div class="row">
+      <label>Topic <select id="phrase-topic">
+        <option value="0">Cyberpunk</option><option value="1">AI</option>
+        <option value="2">Glitch</option><option value="3">Space</option>
+      </select></label>
+      <button id="generate">Generate phrase</button>
+    </div>
     <div class="row transport">
       <button id="render" class="primary">Render / Play</button>
       <button id="play" disabled>Play current</button>
