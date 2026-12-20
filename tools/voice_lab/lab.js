@@ -18,7 +18,16 @@ const effects = {none: "Bypass", voclib: "voclib", codec2: "Codec2", lpc: "LPC10
   feedback_delay: "Feedback Delay",
   amplitude_mod: "Amplitude Modulation",
   sample_hold: "Sample & Hold",
-  phase_distortion: "Phase Distortion"};
+  phase_distortion: "Phase Distortion",
+  daisy_autowah: "DaisySP Auto-Wah",
+  daisy_chorus: "DaisySP Chorus",
+  daisy_decimator: "DaisySP Decimator / Bitcrusher",
+  daisy_flanger: "DaisySP Flanger",
+  daisy_overdrive: "DaisySP Overdrive",
+  daisy_pitch_shift: "DaisySP Pitch Shifter",
+  daisy_phaser: "DaisySP Phaser",
+  daisy_reverb: "DaisySP ReverbSC",
+};
 const notes = {
   espeak: "Local eSpeak NG voices and variants. Free mode.",
   formant: "Formant and phoneme controls are available in Free and Rhythm.",

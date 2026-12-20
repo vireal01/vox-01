@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <numbers>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -61,14 +62,19 @@ inline void frequency_shift(std::vector<float>& audio, double hz) {
     }
 }
 
+inline double effect_control(const char* arg, double low, double high) {
+    size_t used = 0;
+    const double value = std::stod(arg, &used);
+    if (arg[used] || !(value >= low && value <= high))
+        throw std::runtime_error("Invalid effect control.");
+    return value;
+}
+
+bool apply_daisy_effect(std::vector<float>& audio, std::string_view command, int count, char** args);
+
 inline bool apply_effect(std::vector<float>& audio, std::string_view command, int count, char** args) {
     const auto number = [&](int index, double low, double high) {
-        if (index >= count) throw std::runtime_error("Missing effect controls.");
-        size_t used = 0;
-        const double value = std::stod(args[index], &used);
-        if (args[index][used] || !(value >= low && value <= high))
-            throw std::runtime_error("Invalid effect control.");
-        return value;
+        return effect_control(args[index], low, high);
     };
     if (command == "granular" && count == 3) {
         granular(audio, number(0, 10, 160), number(1, 0, 150), number(2, 0.5, 2));

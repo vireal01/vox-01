@@ -82,6 +82,31 @@ class Processing:
         for effect in self.effects.keys() - {"none", "voclib", "codec2", "lpc"}:
             self.effects[effect].append(slider("mix", "Wet mix (%)", 0, 100,
                                                50 if effect == "feedback_delay" else 100))
+        def modulation(feedback_max, feedback_default):
+            return [slider("rate_hz", "LFO rate (Hz)", 0.05, 8.0, 0.35, 0.05),
+                    slider("depth", "LFO depth (%)", 0, 90, 75),
+                    slider("feedback", "Feedback (%)", 0, feedback_max, feedback_default)]
+
+        daisy = {
+            "daisy_autowah": [slider("wah", "Wah (%)", 0, 100, 100),
+                             slider("level", "Resonant gain ×", 0.1, 4.0, 2.0, 0.1)],
+            "daisy_chorus": [slider("delay_ms", "Delay (ms)", 1, 35, 16), *modulation(80, 20)],
+            "daisy_decimator": [slider("downsample", "Downsample (%)", 0, 100, 28),
+                               slider("bits", "Bit depth", 2, 16, 5)],
+            "daisy_flanger": [slider("delay_ms", "Delay (ms)", 0.1, 7.0, 2.8, 0.1),
+                             *modulation(95, 60)],
+            "daisy_overdrive": [slider("drive", "Drive (%)", 0, 100, 65)],
+            "daisy_pitch_shift": [slider("semitones", "Pitch shift (semitones)", -24.0, 24.0, -7.0, 0.1),
+                                  slider("window_ms", "Window (ms)", 20, 120, 55),
+                                  slider("flutter", "Flutter (%)", 0, 100, 0)],
+            "daisy_phaser": [slider("center_hz", "Center (Hz)", 100, 4000, 700),
+                            *modulation(75, 35)],
+            "daisy_reverb": [slider("feedback", "Feedback (%)", 0, 98, 86),
+                            slider("cutoff_hz", "Damping cutoff (Hz)", 200, 7000, 4500)],
+        }
+        for effect, fields in daisy.items():
+            mix = 40 if effect == "daisy_reverb" else 100
+            self.effects[effect] = [*fields, slider("mix", "Wet mix (%)", 0, 100, mix)]
         self.effects = {effect: [dict(field, group="Effect") for field in fields]
                         for effect, fields in self.effects.items()}
 

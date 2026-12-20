@@ -86,12 +86,35 @@ are alternatives in the effect selector and preserve phrase length.
 | Sample & Hold | The update rate sets how long the waveform holds each captured sample. |
 | Phase Distortion | Modulates a first-order all-pass filter. Modulation rate and depth change the phase response over time. |
 
+The **DaisySP** group adds original upstream processors to the same
+16 kHz path. Each effect uses the Lab's **Wet mix** slider and fits the
+original WAV length, including any reverb decay.
+
+| DaisySP effect | Controls |
+| --- | --- |
+| Auto-Wah | Wah amount and resonant gain |
+| Chorus | Delay, LFO rate and depth, feedback |
+| Decimator / Bitcrusher | Downsampling amount and bit depth |
+| Flanger | Delay, LFO rate and depth, feedback |
+| Overdrive | Drive |
+| Pitch Shifter | Semitone shift, window length and flutter |
+| Phaser | Center frequency, LFO rate and depth, feedback |
+| ReverbSC | Feedback and damping cutoff |
+
+Chorus and Phaser use the upstream mono engines. ReverbSC averages its
+stereo outputs for the Lab's mono WAV. The Lab's existing Wavefolding,
+Amplitude Modulation and Sample & Hold cover the corresponding DaisySP
+Wavefolder, Tremolo, SampleRateReducer and LGPL Fold behaviors. Decimator
+covers both rate reduction and bit crushing in one module.
+
 | Dependency | Version and license | Lab behavior and ESP32-S3 considerations |
 | --- | --- | --- |
 | [eSpeak NG](https://github.com/espeak-ng/espeak-ng/tree/1.52.0) | Local Homebrew 1.52.0 verified. GPL-3.0-or-later engine with separately licensed files. | Uses the installed data and lists built-in voices and variants. Lab caps word gap at 100 units to bound preview length. A target port would need an API integration, a voice-data and dictionary budget, and distribution review. |
 | [voclib](https://github.com/blastbay/voclib/blob/ffccd73b84e2a41b1f06d85ea703fd481ae8c9bb/voclib.h) | `ffccd73b84e2a41b1f06d85ea703fd481ae8c9bb`. MIT No Attribution or public-domain dedication. | Defaults to 32 bands, six filters per band, 30 ms reaction and 1× formant shift. Saw, Pulse, Noise, carrier pitch and wet mix are Lab settings. Noise disables carrier pitch. Processing uses 32, 48 or 96 kHz based on formant shift to keep the upper band centers below Nyquist, then returns to 16 kHz. Wet loudness is matched approximately with a capped gain. A target experiment would need lower processing rates or fewer bands and filters, plus measurements of filter state and CPU cost. |
 | [Codec2](https://github.com/drowe67/codec2/tree/06d4c11e699b0351765f10398abb4f663a984f36) | 1.2.0, `06d4c11e699b0351765f10398abb4f663a984f36`. LGPL-2.1, dynamically linked. | Uses 8 kHz encode/decode with separate states and zero-pads the final frame. The selector probes the linked library for modes. A target port would need codebook flash, state heap and per-frame CPU measurements, plus a separate LGPL distribution plan. |
 | [Soundpipe LPC](https://github.com/PaulBatchelor/Soundpipe/tree/3efb43bdabd0ed23b17c694292b5a79f1692a3ea) | 1.8.1 source revision `3efb43bdabd0ed23b17c694292b5a79f1692a3ea`, MIT. [openlpc carries its own notice](https://github.com/PaulBatchelor/Soundpipe/blob/3efb43bdabd0ed23b17c694292b5a79f1692a3ea/lib/openlpc/COPYRIGHT.txt). | The stock wrapper runs at 32 kHz and downsamples 4:1 to openlpc. Default frame size is 512 samples. The Lab bounds it to 128–640 for the fixed analysis buffers and compensates the wrapper's one-frame delay. The upstream notice is displayed in the Lab and copied into the build directory. Target evaluation would need frame CPU and buffer measurements plus notice preservation. |
+| [DaisySP](https://github.com/daisyAudio/DaisySP/tree/2c72eaf9eac5fc0dca1919d65d606da907832618) | `2c72eaf9eac5fc0dca1919d65d606da907832618`, MIT. | The desktop build compiles the seven processors and copies the upstream license. |
+| [DaisySP-LGPL](https://github.com/daisyAudio/DaisySP-LGPL/tree/c89d380c62620d6fee9105c5035e081c9b7ea843) | `c89d380c62620d6fee9105c5035e081c9b7ea843`, LGPL-2.1. | The desktop build compiles ReverbSC as a replaceable dynamic library and copies the upstream license. |
 | [FFmpeg](https://ffmpeg.org/legal.html) | System executable. Homebrew 7.1 verified, built with GPL components. | Converts sample rates in the desktop pipeline. An embedded implementation would need its own sample-rate conversion dependency. |
 | [SAM](https://github.com/s-macke/SAM#license) | The named port's author explicitly provides no open-source license for the reverse-engineered original. | Integration is blocked pending confirmed rights or a separately approved implementation with clear rights. |
 

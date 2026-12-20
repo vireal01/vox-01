@@ -1518,6 +1518,26 @@ reset, rendering, dry playback, A capture and JSON export/import.
 measurement for these effects. Next action is to audition them and
 select candidates for an ESP32-S3 timing experiment.
 
+### DaisySP desktop effects — host verified, listening open
+
+The existing DSP selector includes eight DaisySP processors, including
+ReverbSC from DaisySP-LGPL. The
+[experiment guide](VOICE-ENGINE-EXPERIMENT.md#speech-post-processing)
+records the controls, pinned sources and overlap with earlier effects.
+
+**Host** — `bash tools/voice_lab/start.sh --build-only`,
+`python3 -B tools/voice_lab/smoke.py build/voice-lab/render build/voice-lab/esp-picotts/pico/lang`
+and `python3 -Bu tools/voice_lab/smoke_dsp.py http://127.0.0.1:18766`
+passed on Intel macOS. The HTTP test covered 56 DaisySP engine/effect pairs
+in Free mode, and all eight effects with Formant and PSOLA in Rhythm.
+It checked control range endpoints, zero mix, paired dry PCM, frame counts
+and output headroom. DSP time for “The moon is blue.” across the seven
+engines was 32–56 ms at defaults. In headless Chrome the DaisySP selector,
+Pitch Shifter preset save/load and reset, and Dry/Wet playback passed.
+
+**Target and device** — Desktop implementation. Next action is listening
+in the Lab to choose effects for any later ESP32-S3 measurements.
+
 ## Future milestones
 
 These are proposed scopes. Each needs explicit approval to become active.

@@ -33,6 +33,20 @@ for dsp_source in "$soundpipe"/modules/{base,lpc}.c "$openlpc/openlpc.c"; do
         -c "$dsp_source" -o "$dsp_object"
     dsp_objects+=("$dsp_object")
 done
+daisy="$build/DaisySP"
+daisy_lgpl="$build/DaisySP-LGPL"
+checkout "$daisy" https://github.com/daisyAudio/DaisySP.git 2c72eaf9eac5fc0dca1919d65d606da907832618
+checkout "$daisy_lgpl" https://github.com/daisyAudio/DaisySP-LGPL.git c89d380c62620d6fee9105c5035e081c9b7ea843
+cp "$daisy"/LICENSE "$build/DaisySP-LICENSE.txt"
+cp "$daisy_lgpl"/LICENSE "$build/DaisySP-LGPL-LICENSE.txt"
+daisy_source="$daisy/Source"
+daisy_lgpl_source="$daisy_lgpl/Source"
+xcrun clang++ -isysroot "$sdk" -isystem "$sdk/usr/include/c++/v1" -std=c++20 -O2 -dynamiclib \
+    "$daisy_lgpl_source/Effects/reverbsc.cpp" -install_name @rpath/libvox-daisysp-lgpl.dylib \
+    -o "$build/libvox-daisysp-lgpl.dylib"
 xcrun clang++ -isysroot "$sdk" -isystem "$sdk/usr/include/c++/v1" -std=c++20 -O2 \
     -I "$build" -I "$voclib" -I "$codec/src" -I "$codec_build" "$lab/dsp.cpp" "${dsp_objects[@]}" \
+    -I "$daisy_source" -I "$daisy_source/Utility" -I "$daisy_lgpl_source" "$lab/daisy_effects.cpp" \
+    "$daisy_source"/Effects/{autowah,chorus,decimator,flanger,overdrive,phaser}.cpp \
+    "$daisy_source"/Control/phasor.cpp -L "$build" -Wl,-rpath,@loader_path -lvox-daisysp-lgpl \
     -L "$codec_build/src" -Wl,-rpath,"$codec_build/src" -lcodec2 -o "$build/dsp"

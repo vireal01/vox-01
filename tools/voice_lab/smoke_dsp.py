@@ -44,7 +44,9 @@ with urlopen(BASE + "/api/schema") as response:
 engines = ("formant", "psola", "pico", "phoneme", "diphone", "diphone-v1", "espeak")
 lightweight = ("granular", "frequency_shift", "wavefold", "feedback_delay",
                "amplitude_mod", "sample_hold", "phase_distortion")
-effects = ("voclib", "codec2", "lpc", *lightweight)
+daisy = ("daisy_autowah", "daisy_chorus", "daisy_decimator", "daisy_flanger",
+         "daisy_overdrive", "daisy_pitch_shift", "daisy_phaser", "daisy_reverb")
+effects = ("voclib", "codec2", "lpc", *lightweight, *daisy)
 for engine in engines:
     preset = {"version": 1, "engine": engine, "mode": "free", "text": "The moon is blue."}
     dry, _ = render(preset)
@@ -65,10 +67,14 @@ for frame_size in (128, 640):
 dry_mix, _ = render(dict(preset, dsp={"effect": "voclib", "controls": {"mix": 0}}))
 assert dry_mix == dry
 
-for effect in lightweight:
+for effect in (*lightweight, *daisy):
     fields = schema["dsp"][effect]
     controls = {field["key"]: field["max"] for field in fields}
     check_effect(preset, effect, controls, dry)
+    if effect in daisy:
+        controls = {field["key"]: field["min"] for field in fields}
+        controls["mix"] = 100
+        render(dict(preset, dsp={"effect": effect, "controls": controls}))
     controls["mix"] = 0
     dry_mix, _ = render(dict(preset, dsp={"effect": effect, "controls": controls}))
     assert dry_mix == dry
@@ -93,7 +99,7 @@ else:
 for engine in ("formant", "psola"):
     rhythm = {"version": 1, "engine": engine, "mode": "rhythm", "text": "The moon is blue."}
     dry, _ = render(rhythm)
-    for effect in ("lpc", *lightweight):
+    for effect in ("lpc", *lightweight, *daisy):
         check_effect(rhythm, effect, {}, dry)
 
 print("Desktop DSP smoke passed.")
