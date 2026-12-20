@@ -122,4 +122,16 @@ except HTTPError as error:
 else:
     raise AssertionError("Invalid DSP chain was accepted.")
 
+disabled = dict(second, enabled=False)
+assert render(dict(preset, dsp=[first, disabled, first]))[0] == render(dict(preset, dsp=[first, first]))[0]
+assert render(dict(preset, dsp=[first, dict(disabled, enabled=True), first]))[0] == wet
+audio, headers = render(dict(preset, dsp=[disabled]), paired=True)
+assert audio == dry and "X-Wet-Bytes" not in headers and float(headers["X-DSP-Ms"]) == 0
+try:
+    render(dict(preset, dsp=[dict(second, enabled="false")]))
+except HTTPError as error:
+    assert error.code == 400
+else:
+    raise AssertionError("Invalid DSP enabled flag was accepted.")
+
 print("Desktop DSP smoke passed.")

@@ -1548,8 +1548,12 @@ See the [experiment guide](VOICE-ENGINE-EXPERIMENT.md#speech-post-processing).
 `python3 -Bu tools/voice_lab/smoke_dsp.py http://127.0.0.1:18766`
 passed. HTTP checks covered stage order, repeated effects, bypass,
 legacy single-effect requests, invalid stages and paired original dry
-audio. Headless Chrome verified adding repeated effects, canceling and
-confirming removal, playback, save/load and legacy JSON import.
+audio. Disabled stages produce the same result as skipping them, and
+an entirely disabled chain returns the original WAV. Headless Chrome
+verified adding repeated effects, canceling and confirming removal,
+playback, save/load and legacy JSON import. It also confirmed that
+turning a stage off preserves its parameters and that the saved preset
+restores the disabled state.
 
 **Target and device** — Desktop implementation. Next action is to audition
 chains in Voice Lab.

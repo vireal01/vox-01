@@ -67,14 +67,16 @@ join heuristics. It can cut off material or hold the last sample.
 
 Select **+** in **DSP** and choose an effect. Add more effects to process
 the phrase from the top of the list down. Each stage has its own controls
-and **Reset controls** button. Select **×** and confirm to remove a stage.
+and **Reset controls** button. Clear **Enabled** to bypass a stage while
+keeping its controls and position. Select **×** and confirm to remove it.
 An empty chain or stages set to **None / Bypass** play the original audio.
 Switching TTS engines retains the chain and all its values.
 
 Select **Render / Play** to audition the result. **Play dry** plays the
 original synthesized phrase. **Play current**, **Export WAV** and
 **Capture A/B** use the final output. Saved and exported presets include
-the whole chain, and older single-effect presets load as one stage.
+the whole chain, including which stages are enabled. Older presets load
+with their effects enabled.
 
 These desktop effects process the Lab's 16 kHz audio directly and each
 has a **Wet mix** slider. Set the mix to zero for the original WAV. They

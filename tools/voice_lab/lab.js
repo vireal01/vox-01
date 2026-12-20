@@ -194,7 +194,8 @@ async function render() {
     const milliseconds = Number(response.headers.get("X-Render-Ms"));
     const seconds = (blob.size - 44) / 32000;
     const label = [preset.name, engines[preset.engine], preset.mode === "rhythm" ? "Rhythm" : "Free",
-      wetBytes ? preset.dsp.filter(stage => stage.effect !== "none").map(stage => effects[stage.effect]).join(" → ") : null]
+      wetBytes ? preset.dsp.filter(stage => stage.enabled !== false && stage.effect !== "none")
+        .map(stage => effects[stage.effect]).join(" → ") : null]
       .filter(Boolean).join(" · ");
     latest = {blob, dry, dryLabel: `${engines[preset.engine]} · Dry`, text: preset.text, label, name: preset.name || preset.engine};
     refreshButtons();
@@ -435,14 +436,21 @@ function drawDSP() {
   state.dsp.forEach((stage, index) => {
     const row = $("dsp-stage").content.firstElementChild.cloneNode(true);
     const select = row.querySelector("select");
+    const enabled = row.querySelector(".enable-dsp");
     const reset = row.querySelector(".reset-dsp");
     const remove = row.querySelector(".remove-dsp");
     const drawControls = () => {
       select.value = stage.effect;
       reset.disabled = stage.effect === "none";
+      enabled.checked = stage.enabled !== false;
+      enabled.setAttribute("aria-label", `Enable ${effects[stage.effect]}`);
       remove.setAttribute("aria-label", `Remove ${effects[stage.effect]}`);
       makeControls(row.querySelector(".groups"), schema.dsp[stage.effect],
         stage.controls, () => invalidate(), `dsp-${index}`);
+    };
+    enabled.onchange = () => {
+      stage.enabled = enabled.checked;
+      invalidate();
     };
     select.onchange = () => {
       stage.effect = select.value;
@@ -517,7 +525,8 @@ function loadPreset(preset) {
   }
   const dsp = !has(preset, "dsp") ? [] : Array.isArray(preset.dsp) ? preset.dsp : [preset.dsp];
   for (const stage of dsp) {
-    if (!stage || typeof stage.effect !== "string" || !has(effects, stage.effect))
+    if (!stage || typeof stage.effect !== "string" || !has(effects, stage.effect) ||
+        (has(stage, "enabled") && typeof stage.enabled !== "boolean"))
       throw new Error("Invalid preset DSP effect.");
     checkValues(stage.controls, schema.dsp[stage.effect], true, preset.engine, preset.mode);
   }
@@ -619,7 +628,7 @@ async function start() {
     play(latest.dry, latest.dryLabel);
   };
   $("add-dsp").onclick = () => {
-    state.dsp.push({effect: "none", controls: {}});
+    state.dsp.push({effect: "none", controls: {}, enabled: true});
     drawDSP();
     $("dsp-chain").lastElementChild.querySelector("select").focus();
     invalidate();

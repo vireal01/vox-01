@@ -157,7 +157,10 @@ def handler_for(renderer, resources, schema, processing):
                         if effect not in processing.effects:
                             raise ValueError("Unknown DSP effect.")
                         values = processing.values(processing.effects[effect], stage.get("controls", {}))
-                        if effect != "none":
+                        enabled = stage.get("enabled", True)
+                        if type(enabled) is not bool:
+                            raise ValueError("Invalid DSP stage enabled flag.")
+                        if enabled and effect != "none":
                             stages.append((effect, values))
                     paired = payload.get("includeDry") is True and bool(stages)
                     if engine == "espeak":
