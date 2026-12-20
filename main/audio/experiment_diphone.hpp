@@ -12,6 +12,7 @@ struct DiphoneControls {
     float speed = 1;
     std::uint16_t unit_duration_ms = 0;
     float volume = 1;
+    bool aligned_joins = false;
 };
 
 constexpr DiphoneControls diphone_panel_controls(int left, int center, int right)

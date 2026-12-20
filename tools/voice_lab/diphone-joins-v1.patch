@@ -1,0 +1,119 @@
+--- a/TinyTTSTools/Vocoder/ConcatenatedAudioVocoder.h
++++ b/TinyTTSTools/Vocoder/ConcatenatedAudioVocoder.h
+@@ -12,6 +12,8 @@
+
+ #pragma once
+
++#include <cmath>
++#include "audio/phoneme_sequence.hpp"
+ #include <cstdint>
+ #include <string>
+ #include <vector>
+@@ -134,8 +136,10 @@
+   }
+
+   bool isCrossFade() const { return enableCrossFade_; }
++  void setAlignedJoins(bool enabled) { alignedJoins_ = enabled; }
+
+  protected:
++  bool alignedJoins_ = false;
+   Phonemes phonemes_;  ///< Phonemes instance for duration lookup
+   bool enableCrossFade_ = true;  ///< Enable cross-fade between audio units
+   size_t fadeOutSamples_ = 64;  ///< Number of samples for fade-out (default ~8ms at 8kHz)
+@@ -274,6 +278,11 @@
+     if (totalSamples == 0) return;
+
+     float pitchRatio = computePitchRatio(params.pitchHz);
++
++    if (alignedJoins_ && enableCrossFade_ && crossFadeSamples_ != 0) {
++      processAlignedUnit(currentEntry, nextEntry, totalSamples, out, params.volume, pitchRatio);
++      return;
++    }
+
+     // Track start offset if we apply cross-fade with previous unit
+     size_t startOffset = 0;
+@@ -322,7 +331,84 @@
+         addSampleToBatch(sampleAtPitch(currentEntry, i, pitchRatio), out, params.volume);
+       }
+       lastUnitTail_.clear(); // Clear tail if not cross-fading
++    }
++  }
++
++  // The key consists of two phones separated by a space. For an incoming
++  // join its first phone is the shared phone; for an outgoing join, its last.
++  static bool vowelJoin(const SoundEntry* entry, bool incoming) {
++    const std::string_view key = entry->name;
++    const auto separator = key.find(' ');
++    if (separator == key.npos) return false;
++    return voice_experiment::vowel_phone(incoming ? key.substr(0, separator)
++                                                 : key.substr(separator + 1));
++  }
++
++  size_t alignedStart(const SoundEntry* entry, size_t count, size_t overlap,
++                      float pitchRatio) {
++    if (!vowelJoin(entry, true) || overlap < 24) return 0;
++    const size_t window = std::min<size_t>(overlap, 96);
++    const size_t search = std::min({count / 8, count - overlap,
++                                    static_cast<size_t>(sampleRate() / 125)});
++    const size_t tailStart = lastUnitTail_.size() - overlap;
++    float best = 0.65f;
++    size_t bestOffset = 0;
++    for (size_t offset = 0; offset <= search; ++offset) {
++      double sumA = 0, sumB = 0, sumAA = 0, sumBB = 0, sumAB = 0;
++      for (size_t i = 0; i < window; ++i) {
++        const double a = lastUnitTail_[tailStart + i];
++        const double b = sampleAtPitch(entry, offset + i, pitchRatio);
++        sumA += a;
++        sumB += b;
++        sumAA += a * a;
++        sumBB += b * b;
++        sumAB += a * b;
++      }
++      const double energyA = sumAA - sumA * sumA / window;
++      const double energyB = sumBB - sumB * sumB / window;
++      if (energyA < 256.0 * window || energyB < 256.0 * window) continue;
++      const double similarity = (sumAB - sumA * sumB / window) / sqrt(energyA * energyB);
++      // Prefer the smaller offset when two candidate alignments are similar.
++      const float score = static_cast<float>(similarity) - 0.001f * offset;
++      if (score > best) {
++        best = score;
++        bestOffset = offset;
++      }
++    }
++    return bestOffset;
++  }
++
++  void processAlignedUnit(const SoundEntry* entry, const SoundEntry* next,
++                          size_t count, ::Print& out, float volume, float pitchRatio) {
++    const size_t overlap = std::min(lastUnitTail_.size(), count / 4);
++    const size_t start = alignedStart(entry, count, overlap, pitchRatio);
++    const size_t tailPrefix = lastUnitTail_.size() - overlap;
++    for (size_t i = 0; i < tailPrefix; ++i)
++      addSampleToBatch(lastUnitTail_[i], out, volume);
++
++    for (size_t i = 0; i < overlap; ++i) {
++      const float t = overlap == 1 ? 0.5f : static_cast<float>(i) / (overlap - 1);
++      const float blend = t * t * (3.0f - 2.0f * t);
++      const auto a = lastUnitTail_[tailPrefix + i];
++      const auto b = sampleAtPitch(entry, start + i, pitchRatio);
++      addSampleToBatch(static_cast<int16_t>(a * (1.0f - blend) + b * blend), out, volume);
++    }
++    lastUnitTail_.clear();
++
++    // Limit overlaps on consonants to 3 ms and preserve at least three
++    // quarters of a short unit before any outgoing overlap.
++    const size_t joinLimit = vowelJoin(entry, false) ? crossFadeSamples_
++        : std::min(crossFadeSamples_, static_cast<size_t>(sampleRate() * 3 / 1000));
++    const size_t outgoing = next ? std::min(joinLimit, count / 4) : 0;
++    const size_t fadeOut = next ? 0 : std::min(fadeOutSamples_, count / 4);
++    for (size_t i = start + overlap; i < count - outgoing; ++i) {
++      float gain = 1.0f;
++      if (fadeOut && i >= count - fadeOut)
++        gain = static_cast<float>(count - 1 - i) / fadeOut;
++      addSampleToBatch(static_cast<int16_t>(sampleAtPitch(entry, i, pitchRatio) * gain),
++                       out, volume);
+     }
++    if (outgoing) storeUnitTailForCrossFade(entry, count - outgoing, count, next, pitchRatio);
+   }
+
+   /**

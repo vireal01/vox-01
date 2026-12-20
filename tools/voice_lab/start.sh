@@ -30,6 +30,7 @@ cp -R "$tools/src/." "$tools_src/"
 patch -s -d "$tools_src" -p1 < "$lab/formant-f1-gain.patch"
 patch -s -d "$tools_src" -p1 < "$lab/formant-joins.patch"
 patch -s -d "$tools_src" -p1 < "$root/main/audio/diphone-adpcm-cache.patch"
+patch -s -d "$tools_src" -p1 < "$lab/diphone-joins-v1.patch"
 
 python3 "$root/scripts/build_phrase_packs.py" --output "$build/procedural_packs.hpp"
 

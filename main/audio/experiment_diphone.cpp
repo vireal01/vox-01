@@ -13,6 +13,9 @@ voice_experiment::RenderResult voice_experiment::render_diphone(
     synth.setCrossFade(controls.crossfade);
     synth.setCrossFadeDuration(controls.crossfade_ms);
     synth.setFadeOutDuration(controls.fadeout_ms);
+#ifndef ESP_PLATFORM
+    synth.setAlignedJoins(controls.aligned_joins);
+#endif
     return render_concatenated(synth, synth.sampleRate(), text,
         {.pitch_hz = controls.unit_pitch_hz, .speed = controls.speed,
          .duration_ms = controls.unit_duration_ms, .volume = controls.volume}, output, yield);

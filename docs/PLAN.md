@@ -1444,6 +1444,15 @@ A 36-case CLI matrix matched the cached, Original and previous pre-cache
 WAVs byte-for-byte, and the live HTTP comparison matched at resampling 98,
 speed 1 and Auto unit duration. The alternate decoder selector is host-only.
 
+**Desktop Diphone v1** — The v1 entry replaces Original in the lab.
+`bash tools/voice_lab/start.sh --build-only` and the native smoke test
+passed. The smoke checks both “is” and the baseline phrase with crossfade
+enabled and disabled. Twelve additional standard/v1 pairs ran with
+Native or 98 resampling and 4 or 30 ms crossfade. The live API matched
+the saved WAVs for “is”. At Native and 30 ms crossfade, the standard word
+render lasted 286 ms and v1 lasted 318 ms. Listening remains open.
+The firmware Diphone renderer keeps the standard joins.
+
 ## Future milestones
 
 These are proposed scopes. Each needs explicit approval to become active.

@@ -162,10 +162,17 @@ The median of five render-only runs was 601.52 ms
 cooperative yields took 1063.99 ms. Timing excludes output playback.
 The reference benchmark used default controls and Free mode.
 
-For desktop A/B, choose **DiphoneVocoder · Original** to use the exact
-sample-at-a-time path from the pin. Switching between the two Diphone
-entries preserves the phrase and controls. Both keep the same pinned
-bank, whole-sequence vocoder and output path.
+For desktop A/B, switch between **DiphoneVocoder** and **DiphoneVocoder
+v1**. The two entries share the same pins, phrase and controls. With
+crossfade enabled and its duration above zero, v1 uses a bounded offset
+search on the shared vowel, based on the similarity of the two recordings.
+It caps consonant joins at 3 ms, uses a smooth fade at joins, and preserves
+the tail of a final recorded unit before tapering it. Join offsets and
+overlaps can change total duration. With crossfade off or at 0 ms, v1
+uses the standard path. This join experiment applies to desktop only.
+
+The word “is” is a reference for audition. G2P resolves it to IH and Z,
+so it exercises both a shared-vowel join and a consonant join.
 
 ### Compact Formant preset search
 

@@ -1,18 +1,13 @@
 --- a/TinyTTSTools/SoundDictionary/AudioFormatDecoder.h
 +++ b/TinyTTSTools/SoundDictionary/AudioFormatDecoder.h
-@@ -99,7 +99,50 @@
-     return count;
+@@ -100,26 +100,48 @@
    }
 
-+#ifndef ESP_PLATFORM
-+  // The host CLI handles one render per process.
-+  static void useOriginal() { original_ = true; }
-+#endif
-+
    int16_t sampleAt(const uint8_t* data, size_t byteSize, size_t index) const override {
-+#ifndef ESP_PLATFORM
-+    if (original_) return sampleOriginal(data, byteSize, index);
-+#endif
+-    (void)byteSize;
+-    size_t block = index / kSamplesPerBlock;
+-    size_t withinBlock = index % kSamplesPerBlock;
+-    const uint8_t* blockData = data + block * kBlockAlign;
 +    const size_t offset = (index / kSamplesPerBlock) * kBlockAlign;
 +    if (offset >= byteSize || byteSize - offset < 4) return 0;
 +    const auto* block = data + offset;
@@ -26,38 +21,34 @@
 +        return cache_[i].samples[within];
 +      }
 +    }
-+
+
 +    auto& decoded = cache_[victim_];
 +    victim_ = 1 - victim_;
 +    decoded.data = block;
 +    decoded.bytes = bytes;
-+    int32_t predictor = static_cast<int16_t>(
+     int32_t predictor = static_cast<int16_t>(
+-        static_cast<uint16_t>(blockData[0]) | (static_cast<uint16_t>(blockData[1]) << 8));
+-    if (withinBlock == 0) return static_cast<int16_t>(predictor);
+-
+-    int8_t stepIndex = static_cast<int8_t>(blockData[2]);
+-    for (size_t i = 1; i <= withinBlock; ++i) {
+-      size_t nibbleIndex = i - 1;
+-      uint8_t byte = blockData[4 + nibbleIndex / 2];
+-      uint8_t code = (nibbleIndex % 2 == 0) ? (byte & 0x0F) : (byte >> 4);
 +        static_cast<uint16_t>(block[0]) | (static_cast<uint16_t>(block[1]) << 8));
 +    decoded.samples[0] = static_cast<int16_t>(predictor);
 +    int8_t stepIndex = static_cast<int8_t>(block[2]);
 +    for (size_t i = 0; i < (bytes - 4) * 2; ++i) {
 +      const uint8_t byte = block[4 + i / 2];
 +      const uint8_t code = (i % 2 == 0) ? (byte & 0x0F) : (byte >> 4);
-+      predictor = decodeStep(code, predictor, stepIndex);
+       predictor = decodeStep(code, predictor, stepIndex);
 +      decoded.samples[i + 1] = static_cast<int16_t>(predictor);
-+    }
-+    return decoded.samples[within];
-+  }
-+
-+ private:
-+#ifndef ESP_PLATFORM
-+  inline static bool original_ = false;
-+  static int16_t sampleOriginal(const uint8_t* data, size_t byteSize, size_t index) {
-     (void)byteSize;
-     size_t block = index / kSamplesPerBlock;
-     size_t withinBlock = index % kSamplesPerBlock;
-@@ -118,8 +161,18 @@
      }
-     return static_cast<int16_t>(predictor);
+-    return static_cast<int16_t>(predictor);
++    return decoded.samples[within];
    }
-+#endif
 
-- private:
+  private:
 +  // The desktop CLI and ESP phrase producer use one render thread per
 +  // process, with immutable bank data. Lookahead alternates between units.
 +  struct CachedBlock {

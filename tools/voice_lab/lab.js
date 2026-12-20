@@ -8,7 +8,7 @@ const engines = {
   pico: "PicoTTS",
   phoneme: "PhonemeVocoder",
   diphone: "DiphoneVocoder",
-  "diphone-original": "DiphoneVocoder · Original",
+  "diphone-v1": "DiphoneVocoder v1",
 };
 const notes = {
   formant: "Formant and phoneme controls are available in Free and Rhythm.",
@@ -16,7 +16,7 @@ const notes = {
   pico: "Pico uses the pinned en-US voice. Rhythm and individual phoneme controls are unavailable. Limit 127 UTF-8 bytes.",
   phoneme: "Whole phrase with recorded phonemes. Rhythm, independent F0 and individual phoneme controls are unavailable.",
   diphone: "Whole phrase with recorded diphones. Rhythm, independent F0 and individual phoneme controls are unavailable.",
-  "diphone-original": "Pinned diphone decoder without the cache. Use Free mode.",
+  "diphone-v1": "Experimental joins with vowel alignment and short consonant transitions. Use Free mode.",
 };
 const labels = {
   pitch_hz: "Pitch (Hz, 0 = voice)", speed: "Speed ×", duration_ms: "Duration (ms, 0 = auto)",
@@ -434,6 +434,7 @@ function checkValues(values, fields, complete, engine, mode) {
 }
 
 function loadPreset(preset) {
+  if (preset?.engine === "diphone-original") preset = {...preset, engine: "diphone"};
   if (!preset || preset.version !== 1 || !has(engines, preset.engine) ||
       !["free", "rhythm"].includes(preset.mode) ||
       (preset.mode === "rhythm" && !usesPhones(preset.engine)) ||
@@ -498,7 +499,7 @@ async function start() {
 
   $("engine").onchange = () => {
     const engine = $("engine").value;
-    if ([state.engine, engine].every(value => value === "diphone" || value === "diphone-original")) {
+    if ([state.engine, engine].every(value => value === "diphone" || value === "diphone-v1")) {
       state.engine = engine;
       draw();
       invalidate();
