@@ -16,6 +16,15 @@ endif()
 set(VOX_CMU_BANK "" CACHE FILEPATH "Generated CMU ARCTIC diphone bank")
 set(VOX_TTS_TOOLS_DIR "" CACHE PATH "Pinned TinyTTSTools checkout for the voice experiment")
 set(VOX_TINYTTS_DIR "" CACHE PATH "Pinned TinyTTS checkout for the voice experiment")
+option(VOX_DIPHONE "Build the experimental TinyTTSTools Diphone voice" OFF)
+option(VOX_DIPHONE_BENCHMARK "Log a fixed-phrase Diphone benchmark at startup" OFF)
+if(VOX_DIPHONE AND NOT VOX_TTS_TOOLS_DIR)
+    message(FATAL_ERROR "VOX_DIPHONE requires VOX_TTS_TOOLS_DIR")
+endif()
+if(VOX_DIPHONE_BENCHMARK AND NOT VOX_DIPHONE)
+    message(FATAL_ERROR "VOX_DIPHONE_BENCHMARK requires VOX_DIPHONE")
+endif()
+
 set(voice_experiment_sources "")
 function(check_voice_checkout path expected)
     execute_process(COMMAND git -C "${path}" rev-parse HEAD
@@ -61,6 +70,28 @@ if(VOX_TTS_TOOLS_DIR)
                                 PROPERTIES COMPILE_OPTIONS "-Os;-fexceptions;-Wno-error=comment")
 endif()
 
+if(VOX_DIPHONE)
+    list(APPEND voice_experiment_sources "audio/experiment_diphone.cpp")
+    set_source_files_properties("audio/experiment_diphone.cpp"
+                                PROPERTIES COMPILE_OPTIONS "-Os;-fexceptions;-Wno-error=comment")
+    # Keep the pin clean and compile the same decoder patch as Voice Lab.
+    set(diphone_patch "${CMAKE_CURRENT_LIST_DIR}/audio/diphone-adpcm-cache.patch")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${diphone_patch}")
+    set(vox_tools_src "${CMAKE_CURRENT_BINARY_DIR}/tinyttstools-src")
+    file(COPY "${VOX_TTS_TOOLS_DIR}/src/" DESTINATION "${vox_tools_src}")
+    configure_file("${VOX_TTS_TOOLS_DIR}/src/TinyTTSTools/SoundDictionary/AudioFormatDecoder.h"
+                   "${vox_tools_src}/TinyTTSTools/SoundDictionary/AudioFormatDecoder.h" COPYONLY)
+    find_program(VOX_PATCH_EXECUTABLE patch REQUIRED)
+    execute_process(COMMAND "${VOX_PATCH_EXECUTABLE}" -s -p1
+                    WORKING_DIRECTORY "${vox_tools_src}" INPUT_FILE "${diphone_patch}"
+                    RESULT_VARIABLE patch_status)
+    if(NOT patch_status EQUAL 0)
+        message(FATAL_ERROR "Failed to apply Diphone ADPCM cache patch")
+    endif()
+else()
+    set(vox_tools_src "${VOX_TTS_TOOLS_DIR}/src")
+endif()
+
 set(cmu_assets "")
 if(VOX_CMU_BANK)
     if(NOT VOX_TTS_TOOLS_DIR OR NOT EXISTS "${VOX_CMU_BANK}")
@@ -103,8 +134,15 @@ target_sources(${COMPONENT_LIB} PRIVATE "${pack_header}")
 target_include_directories(${COMPONENT_LIB} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 
 if(VOX_TTS_TOOLS_DIR)
-    target_include_directories(${COMPONENT_LIB} PRIVATE "${VOX_TTS_TOOLS_DIR}/src")
+    target_include_directories(${COMPONENT_LIB} PRIVATE "${vox_tools_src}")
     target_compile_definitions(${COMPONENT_LIB} PRIVATE VOX_TTS_TOOLS=1)
+endif()
+
+if(VOX_DIPHONE)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE VOX_DIPHONE=1)
+endif()
+if(VOX_DIPHONE_BENCHMARK)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE VOX_DIPHONE_BENCHMARK=1)
 endif()
 
 if(VOX_TINYTTS_DIR)

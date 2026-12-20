@@ -5,7 +5,7 @@
 #include <string_view>
 
 #include "TinyTTSTools/Vocoder/FormantVoiceConfig.h"
-#include "audio/experiment_tools.hpp"
+#include "audio/experiment_diphone.hpp"
 
 inline const std::array formant_presets{
     std::pair{"Adult Male", &FormantVoice::AdultMale},
@@ -101,15 +101,7 @@ void phone_fields(voice_experiment::PhonemeParams& p, Field field) {
     field("Phoneme", "modifier", p.modifier, 0, modifiers.size() - 1, 1);
 }
 
-struct Concatenation {
-    bool crossfade = true;
-    float crossfade_ms = 4;
-    float fadeout_ms = 8;
-    float unit_pitch_hz = 0;
-    float speed = 1;
-    std::uint16_t unit_duration_ms = 0;
-    float volume = 1;
-};
+using Concatenation = voice_experiment::DiphoneControls;
 
 template<class Field>
 void concat_fields(Concatenation& c, Field field) {

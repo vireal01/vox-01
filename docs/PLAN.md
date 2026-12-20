@@ -1414,6 +1414,29 @@ Physical knob direction, boundary behavior and listening still need
 verification on the panel.
 
 
+### Diphone ESP32-S3 experiment
+
+The owner selected the opt-in board experiment after trying Diphone in
+the desktop lab. See the [build profile, controls and measurements](VOICE-ENGINE-EXPERIMENT.md#diphone-on-esp32-s3).
+
+**Host** — `bash tools/voice_lab/start.sh --build-only` and the five-engine
+smoke test passed. Ten Mac runs per settings matched the pinned decoder's
+WAV byte-for-byte across the four tested settings. The native reference
+median fell from 31.84 to 1.11 ms. The C++20 OLED/Voice test passed with
+both the three- and four-engine cycle.
+
+**Target** — The documented ESP-IDF v5.5.1 build passed with a
+3,166,320-byte app. The 3 MiB app size guard rejected the initial build
+by 20,592 bytes. The existing large-app experiment table keeps the previous
+data partition and application offsets.
+
+**Device** — esptool v4.14.0 wrote and verified the bootloader, application
+and partition table on the connected ESP32-S3. USB diagnostics reported
+all six startup benchmark runs. The median render-only time was 601.52 ms
+and the run using the phrase producer's cooperative yields was 1,063.99 ms
+for 3.208 seconds of audio. The normal Pico queue also resumed preparation.
+Panel audition and manual Diphone control checks remain open.
+
 ## Future milestones
 
 These are proposed scopes. Each needs explicit approval to become active.

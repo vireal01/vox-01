@@ -12,8 +12,6 @@
 #include <type_traits>
 
 #include "TinyTTSTools/SoundDictionary/ArpabetWAVDictionary.h"
-#include "TinyTTSTools/SoundDictionary/DiphoneWAVDictionary.h"
-#include "TinyTTSTools/Vocoder/DiphoneVocoder.h"
 #include "TinyTTSTools/Vocoder/PhonemeVocoder.h"
 #include "audio/formant_presets.hpp"
 #include "text/procedural.hpp"
@@ -295,9 +293,7 @@ int run(int argc, char** argv) {
             PhonemeVocoder synth(ArpabetWAVDictionary);
             result = render_units(synth, settings, text, pcm);
         } else {
-            AudioDictionary bank(DIPHONES, NUM_DIPHONES, 8000, PhonemeType::ARPAbet, 1, 16);
-            DiphoneVocoder synth(bank);
-            result = render_units(synth, settings, text, pcm);
+            result = render_diphone(text, settings, pcm);
         }
     }
     if (!result.ok) throw std::runtime_error("Engine could not render the phrase within the audio or timing limits.");

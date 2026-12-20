@@ -2,7 +2,8 @@
 
 The current ESP32-S3 firmware offers PicoTTS, Formant and PSOLA. The
 physical Voice button cycles these renderers in that order; the main menu shows
-the selected name inline. TinyTTS remains host-only. Target builds and app
+the selected name inline. The separate opt-in Diphone build adds Diphone
+after PSOLA. TinyTTS remains host-only. Target builds and app
 flashing pass. Device timing has been measured, while listening comparisons,
 exported device WAV comparison and full control verification remain open. A
 separate optional CMU SLT build is documented below, but the current three-mode
@@ -102,7 +103,7 @@ No recorded banks are copied into this repository.
 - **PhonemeVocoder and PSOLA.** Both use the same MBROLA-derived ARPAbet
   bank. See the recorded-sample terms under [Dependencies and
   format](#dependencies-and-format).
-- **DiphoneVocoder.** The pinned host-only bank contains 1,600 encoded
+- **DiphoneVocoder.** The bank used by the desktop and opt-in target build contains 1,600 encoded
   units, totaling 994,560 bytes across its sample arrays before linker
   overhead and decoding code. The pinned generation notes attribute the
   current units to TinyTTS's synthesized unit pipeline, with some
@@ -113,6 +114,53 @@ No recorded banks are copied into this repository.
 - **PicoTTS.** Keep the pinned source and English resource notices with
   any distribution.
   [PicoTTS notice](https://github.com/DiUS/esp-picotts/blob/4ff043750e937587194a5cfc7c8b1bfe494183ae/pico/lib/NOTICE)
+
+### Diphone on ESP32-S3
+
+The experimental profile adds DIPHONE after PSOLA in the Voice cycle.
+Use Free mode for playback. The controls are:
+
+| Knob | Control | Range |
+| --- | --- | --- |
+| Left | Unit resampling | 55–165 on a nominal 110 Hz reference, with Native at center |
+| Center | Speed | 0.5–2.0× with 1.0 at center |
+| Right | Gain | 0–100% |
+
+Unit resampling changes the source read step inside each unit. A value of
+98 reads source samples at 98/110 of the native step, while the unit
+timing budget stays in place. Unit limit sets a duration in milliseconds
+for individual units, capped by the available audio, and overrides Speed.
+The panel leaves Unit limit on Auto and uses the pinned join defaults.
+
+Build with the usual pinned Pico and TinyTTSTools checkouts. Use the
+existing large-app partition profile for this 3,166,320-byte build. It
+keeps the bootloader, application start, NVS and PHY offsets the same as
+the standard profile.
+
+```sh
+IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B build/diphone-target \
+  -D "SDKCONFIG=$PWD/build/diphone-target/sdkconfig" \
+  -D "SDKCONFIG_DEFAULTS=$PWD/sdkconfig.defaults;$PWD/main/experiments/sdkconfig.cmu" \
+  -D COMPONENTS=main -D "EXTRA_COMPONENT_DIRS=$PICO_CHECKOUT" \
+  -D "VOX_TTS_TOOLS_DIR=$TOOLS" -D VOX_DIPHONE=ON -D VOX_DIPHONE_BENCHMARK=ON build
+```
+
+The optional benchmark reports five render-only passes and one pass with
+the phrase producer's cooperative yields for “The water remembers
+everything.” at native unit pitch, speed 1 and gain 1. Regular Diphone
+preparation also reports render time through the serial console.
+
+The shared decoder caches two decoded ADPCM blocks. On the Mac, ten calls
+per version on the benchmark phrase produced an identical WAV at native
+settings and lowered median time from 31.84 to 1.11 ms. Checks at unit
+resampling 98, 98 with a 50 ms unit limit, and 1.5× speed with crossfade
+disabled also produced byte-identical WAVs.
+
+On ESP32-S3 the cached build produced 51,328 frames (3.208 seconds).
+The median of five render-only runs was 601.52 ms
+(601.44–603.16 ms). The producer-style run with
+cooperative yields took 1063.99 ms. Timing excludes output playback.
+The reference benchmark used default controls and Free mode.
 
 ### Compact Formant preset search
 
@@ -185,7 +233,7 @@ python3 tools/voice_lab/smoke.py build/voice-lab/render "$VOX_PICO_DIR/pico/lang
 
 Use `build/voice-lab/esp-picotts/pico/lang` for the default checkout.
 Five renders per cell on an x86-64 Mac with “The moon is blue.” yielded
-these median native times. Timing includes voice setup, text analysis and
+these median native times before the Diphone cache was added. Timing includes voice setup, text analysis and
 synthesis, and excludes process startup, HTTP and playback.
 
 | Engine | Free | Rhythm |

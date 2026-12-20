@@ -4,6 +4,9 @@
 
 #include "audio/dac_playback.hpp"
 #include "audio/formant_presets.hpp"
+#ifdef VOX_DIPHONE
+#include "audio/experiment_diphone.hpp"
+#endif
 #include "audio/phrase_bank.hpp"
 #include "audio/quantized_trigger.hpp"
 #include "board/board.hpp"
@@ -464,6 +467,24 @@ extern "C" void app_main()
                     for (std::size_t i = 0; i < values.size(); ++i) values[i] = value_storage[i].data();
                 }
 #ifdef VOX_TTS_TOOLS
+#ifdef VOX_DIPHONE
+                else if (menu.active_engine() == voice::Engine::tinyttstools &&
+                         menu.active_tools_preset() == voice::ToolsPreset::diphone) {
+                    const auto pots = pot::left_to_right(percentages);
+                    const auto controls = voice_experiment::diphone_panel_controls(pots[0], pots[1], pots[2]);
+                    labels = {"RESAMPLE", "SPEED", "GAIN"};
+                    if (controls.unit_pitch_hz == 0) {
+                        values[0] = "NATIVE";
+                    } else {
+                        std::snprintf(value_storage[0].data(), value_storage[0].size(), "%.0f", controls.unit_pitch_hz);
+                        values[0] = value_storage[0].data();
+                    }
+                    std::snprintf(value_storage[1].data(), value_storage[1].size(), "%.2fx", controls.speed);
+                    std::snprintf(value_storage[2].data(), value_storage[2].size(), "%d%%", pots[2]);
+                    values[1] = value_storage[1].data();
+                    values[2] = value_storage[2].data();
+                }
+#endif
                 else if (menu.active_engine() == voice::Engine::tinyttstools) {
                     const auto controls = pot::left_to_right(percentages);
                     labels = {"PITCH", "SPEED", "VOICING"};

@@ -36,7 +36,9 @@ Moving to another preset invalidates stale PCM and reuses pending text.
 Left/center movements still refresh prepared speech. Audio already playing
 finishes with its original settings.
 
-The Voice button cycles Pico → Formant → PSOLA → Pico. Pico uses its
+The standard Voice cycle is Pico → Formant → PSOLA → Pico. The opt-in
+[Diphone profile](VOICE-ENGINE-EXPERIMENT.md#diphone-on-esp32-s3) inserts
+DIPHONE after PSOLA. Pico uses its
 [Pitch/Rate/Gain mapping](../sample/README.md#controls). PSOLA uses its
 existing gain of 1.0, and blends noise into naturally voiced phonemes as
 Voicing is reduced.

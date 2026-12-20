@@ -46,6 +46,12 @@ void check_menu()
     assert(state.active_tools_preset() == voice::ToolsPreset::psola);
     assert(oled::menu_frame(state, 2, false, true) != formant);
     assert(state.cycle_voice());
+#ifdef VOX_DIPHONE
+    assert(state.active_engine() == voice::Engine::tinyttstools);
+    assert(state.active_tools_preset() == voice::ToolsPreset::diphone);
+    assert(voice::selected_name(state.active_engine(), state.active_tools_preset()) == "DIPHONE");
+    assert(state.cycle_voice());
+#endif
     assert(state.active_engine() == voice::Engine::pico);
     assert(oled::menu_frame(state, 2, false, true) == pico);
 #else

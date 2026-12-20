@@ -84,6 +84,10 @@ of the phrase FIFO selection. Movement within the current preset zone
 keeps the existing selection, while changes to the preset, continuous
 controls or engine invalidate stale prepared PCM. Current playback
 continues with its original settings.
+The opt-in Diphone build uses the same prepared phrase slots and native
+whole-sequence adapter as Voice Lab. Both renderers use a two-block ADPCM
+cache over the immutable pinned bank. The [Diphone experiment](VOICE-ENGINE-EXPERIMENT.md#diphone-on-esp32-s3)
+owns build settings and control mapping.
 The phrase producer reserves a 12 KiB FreeRTOS stack in TinyTTSTools builds
 for the vocoders' per-phoneme DSP. Other profiles reserve 6 KiB. Resetting a
 viseme timeline only resets its event count.

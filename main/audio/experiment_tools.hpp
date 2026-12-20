@@ -60,7 +60,8 @@ RenderResult render_tools(Vocoder vocoder, const AnalyzedPhrase& phrase,
 
 // Whole-sequence rendering preserves the concatenative vocoder's lookahead.
 RenderResult render_concatenated(ConcatenatedAudioVocoder& synth, unsigned sample_rate, std::string_view text,
-                                 PhonemeParams params, std::span<std::int16_t> output);
+                                 PhonemeParams params, std::span<std::int16_t> output,
+                                 RenderYield yield = nullptr);
 
 // Synchronous producer API. Call from a synthesis task, never an audio DMA
 // callback. The sink may block for backpressure and returns false to cancel.

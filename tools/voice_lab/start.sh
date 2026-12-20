@@ -29,6 +29,7 @@ mkdir -p "$tools_src"
 cp -R "$tools/src/." "$tools_src/"
 patch -s -d "$tools_src" -p1 < "$lab/formant-f1-gain.patch"
 patch -s -d "$tools_src" -p1 < "$lab/formant-joins.patch"
+patch -s -d "$tools_src" -p1 < "$root/main/audio/diphone-adpcm-cache.patch"
 
 python3 "$root/scripts/build_phrase_packs.py" --output "$build/procedural_packs.hpp"
 
@@ -47,7 +48,7 @@ done
 
 xcrun clang++ -isysroot "$sdk" -isystem "$sdk/usr/include/c++/v1" -std=c++20 -O2 \
     -I "$root/main" -I "$build" -isystem "$tools_src" -isystem "$pico_lib" -I "$lab/macos" \
-    "$lab"/{render,pico}.cpp "$root"/main/audio/{experiment_tools,phoneme_sequence,duration_profile,rhythm_scheduler}.cpp \
+    "$lab"/{render,pico}.cpp "$root"/main/audio/{experiment_tools,experiment_diphone,phoneme_sequence,duration_profile,rhythm_scheduler}.cpp \
     "$root/main/text/procedural.cpp" "${objects[@]}" -o "$build/render"
 
 if [[ ${1:-} == --build-only ]]; then

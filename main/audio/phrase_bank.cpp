@@ -20,6 +20,9 @@
 #include "duration_profile.hpp"
 #include "phoneme_sequence.hpp"
 #endif
+#ifdef VOX_DIPHONE
+#include "experiment_diphone.hpp"
+#endif
 #ifdef VOX_CMU
 #include "cmu_diphone.hpp"
 extern const std::uint8_t cmu_bank_start[] asm("_binary_slt_bin_start");
@@ -121,7 +124,8 @@ voice_experiment::PlanStatus rhythm_preparation = voice_experiment::PlanStatus::
 bool rhythm_supported(const phrase_bank::Selection& selection)
 {
 #ifdef VOX_TTS_TOOLS
-    return selection.engine == voice::Engine::tinyttstools;
+    return selection.engine == voice::Engine::tinyttstools &&
+           selection.tools_preset != voice::ToolsPreset::diphone;
 #else
     (void)selection;
     return false;
@@ -198,11 +202,31 @@ void recycle(Slot* slot)
     xQueueSend(reusable, &slot, 0);
 }
 
+#ifdef VOX_DIPHONE_BENCHMARK
+void benchmark_diphone()
+{
+    constexpr auto phrase = "The water remembers everything.";
+    // The producer owns all slots until it starts publishing them below.
+    for (unsigned attempt = 0; attempt < 6; ++attempt) {
+        const auto yield = attempt == 5 ? yield_vocoder : nullptr;
+        const auto start = esp_timer_get_time();
+        const auto result = voice_experiment::render_diphone(phrase, {}, slots.front().storage, yield);
+        const auto elapsed = esp_timer_get_time() - start;
+        ESP_LOGI(kTag, "DIPHONE bench run=%u yield=%d ok=%d render_us=%" PRId64 " frames=%zu",
+                 attempt + 1, yield != nullptr, result.ok, elapsed, result.samples);
+        vTaskDelay(1);
+    }
+}
+#endif
+
 void produce(void*)
 {
     std::uint32_t topic_revision = 0;
     std::size_t sequence = 0;
     std::uint32_t id = 0;
+#ifdef VOX_DIPHONE_BENCHMARK
+    benchmark_diphone();
+#endif
     for (;;) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
         for (;;) {
@@ -264,6 +288,25 @@ void produce(void*)
                 continue;
             }
 #if defined(VOX_CMU) || defined(VOX_TTS_TOOLS)
+#ifdef VOX_DIPHONE
+            if (selection.engine == voice::Engine::tinyttstools &&
+                selection.tools_preset == voice::ToolsPreset::diphone) {
+                const auto pots = pot::left_to_right(pot::percentages());
+                const auto params = pot::ready()
+                    ? voice_experiment::diphone_panel_controls(pots[0], pots[1], pots[2])
+                    : voice_experiment::DiphoneControls{};
+                const auto start = esp_timer_get_time();
+                const auto result = voice_experiment::render_diphone(
+                    phrase.text.data(), params, slot->storage, yield_vocoder);
+                err = result.ok ? ESP_OK : ESP_FAIL;
+                if (err == ESP_OK) {
+                    phrase.audio = {slot->storage.first(result.samples), 16000};
+                    phrase.visemes.clear();
+                    ESP_LOGI(kTag, "DIPHONE render_us=%" PRId64 " frames=%zu: %s",
+                             esp_timer_get_time() - start, result.samples, phrase.text.data());
+                }
+            } else
+#endif
             if (selection.engine == voice::Engine::tinyttstools) {
 #ifdef VOX_TTS_TOOLS
                 const auto vocoder = selection.tools_preset == voice::ToolsPreset::formant

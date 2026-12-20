@@ -278,10 +278,11 @@ RenderResult render_tools(Vocoder vocoder, std::string_view text, float pitch_hz
 }
 
 RenderResult render_concatenated(ConcatenatedAudioVocoder& synth, unsigned sample_rate, std::string_view text,
-                                 PhonemeParams params, std::span<std::int16_t> output) {
+                                 PhonemeParams params, std::span<std::int16_t> output,
+                                 RenderYield yield) {
     if (!valid(params) || output.empty() || (sample_rate != 8000 && sample_rate != 16000))
         return {};
-    PcmSink sink(output, 16000 / sample_rate);
+    PcmSink sink(output, 16000 / sample_rate, yield);
     const auto phonemes = natural_phonemes(text);
     if (phonemes.empty()) return {};
     std::string sequence;
