@@ -82,7 +82,12 @@ def main():
         invalid = subprocess.run([args.renderer, "render", engine, "rhythm", args.pico_resources],
                                  input=PHRASE, capture_output=True, timeout=15)
         assert invalid.returncode != 0 and not invalid.stdout
-    print("Fixed-control comparisons, ten Formant candidates and engine controls passed.")
+    for settings in ({}, {"unit_pitch_hz": 98}, {"unit_pitch_hz": 98, "unit_duration_ms": 50},
+                     {"crossfade": 0, "speed": 1.5}):
+        cached, frames, _ = render("diphone", **settings)
+        original, original_frames, _ = render("diphone-original", **settings)
+        assert frames == original_frames and cached == original, settings
+    print("Fixed-control comparisons, ten Formant candidates, engine controls and Diphone PCM parity passed.")
 
 
 if __name__ == "__main__":

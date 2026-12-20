@@ -12,6 +12,7 @@
 #include <type_traits>
 
 #include "TinyTTSTools/SoundDictionary/ArpabetWAVDictionary.h"
+#include "TinyTTSTools/SoundDictionary/AudioFormatDecoder.h"
 #include "TinyTTSTools/Vocoder/PhonemeVocoder.h"
 #include "audio/formant_presets.hpp"
 #include "text/procedural.hpp"
@@ -214,7 +215,8 @@ int run(int argc, char** argv) {
     const std::string_view command = argv[1], engine = argv[2], mode = argv[3];
     const bool formant = engine == "formant", psola = engine == "psola", rhythm = mode == "rhythm";
     if (command != "render" && command != "phones" && command != "generate") throw std::runtime_error("Unknown command.");
-    if (!formant && !psola && engine != "pico" && engine != "phoneme" && engine != "diphone")
+    if (!formant && !psola && engine != "pico" && engine != "phoneme" &&
+        engine != "diphone" && engine != "diphone-original")
         throw std::runtime_error("Unknown engine.");
     if ((!rhythm && mode != "free") || (rhythm && !formant && !psola))
         throw std::runtime_error("Rhythm requires Formant or PSOLA.");
@@ -293,6 +295,7 @@ int run(int argc, char** argv) {
             PhonemeVocoder synth(ArpabetWAVDictionary);
             result = render_units(synth, settings, text, pcm);
         } else {
+            if (engine == "diphone-original") ImaAdpcmDecoder::useOriginal();
             result = render_diphone(text, settings, pcm);
         }
     }

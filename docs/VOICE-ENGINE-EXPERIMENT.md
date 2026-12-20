@@ -162,6 +162,11 @@ The median of five render-only runs was 601.52 ms
 cooperative yields took 1063.99 ms. Timing excludes output playback.
 The reference benchmark used default controls and Free mode.
 
+For desktop A/B, choose **DiphoneVocoder · Original** to use the exact
+sample-at-a-time path from the pin. Switching between the two Diphone
+entries preserves the phrase and controls. Both keep the same pinned
+bank, whole-sequence vocoder and output path.
+
 ### Compact Formant preset search
 
 Formant opens in **Compact** with six sliders and a modifier selector.

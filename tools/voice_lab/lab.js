@@ -8,6 +8,7 @@ const engines = {
   pico: "PicoTTS",
   phoneme: "PhonemeVocoder",
   diphone: "DiphoneVocoder",
+  "diphone-original": "DiphoneVocoder · Original",
 };
 const notes = {
   formant: "Formant and phoneme controls are available in Free and Rhythm.",
@@ -15,6 +16,7 @@ const notes = {
   pico: "Pico uses the pinned en-US voice. Rhythm and individual phoneme controls are unavailable. Limit 127 UTF-8 bytes.",
   phoneme: "Whole phrase with recorded phonemes. Rhythm, independent F0 and individual phoneme controls are unavailable.",
   diphone: "Whole phrase with recorded diphones. Rhythm, independent F0 and individual phoneme controls are unavailable.",
+  "diphone-original": "Pinned diphone decoder without the cache. Use Free mode.",
 };
 const labels = {
   pitch_hz: "Pitch (Hz, 0 = voice)", speed: "Speed ×", duration_ms: "Duration (ms, 0 = auto)",
@@ -495,7 +497,14 @@ async function start() {
   status("Ready to render");
 
   $("engine").onchange = () => {
-    state = newState($("engine").value, state.text);
+    const engine = $("engine").value;
+    if ([state.engine, engine].every(value => value === "diphone" || value === "diphone-original")) {
+      state.engine = engine;
+      draw();
+      invalidate();
+      return;
+    }
+    state = newState(engine, state.text);
     if (compactFormant()) applyCompact();
     $("name").value = "";
     forgetAnalysis();

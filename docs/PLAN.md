@@ -1437,6 +1437,13 @@ and the run using the phrase producer's cooperative yields was 1,063.99 ms
 for 3.208 seconds of audio. The normal Pico queue also resumed preparation.
 Panel audition and manual Diphone control checks remain open.
 
+**Desktop decoder A/B** — Voice Lab exposes a desktop Original entry that
+uses the pinned sample-at-a-time path. Both entries share the same controls
+and whole-sequence vocoder. The native smoke check covers four comparisons.
+A 36-case CLI matrix matched the cached, Original and previous pre-cache
+WAVs byte-for-byte, and the live HTTP comparison matched at resampling 98,
+speed 1 and Auto unit duration. The alternate decoder selector is host-only.
+
 ## Future milestones
 
 These are proposed scopes. Each needs explicit approval to become active.

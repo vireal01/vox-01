@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 
 
 ROOT = Path(__file__).resolve().parent
-ENGINES = {"formant", "psola", "pico", "phoneme", "diphone"}
+ENGINES = {"formant", "psola", "pico", "phoneme", "diphone", "diphone-original"}
 MAX_BODY = 64 * 1024
 RENDER_SLOTS = BoundedSemaphore(4)
 
