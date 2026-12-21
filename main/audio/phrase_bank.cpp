@@ -13,11 +13,16 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "speech_synthesizer.hpp"
+#include "panel_fx.hpp"
 #include "controls/pot_diagnostics.hpp"
 #ifdef VOX_TTS_TOOLS
 #include "experiment_tools.hpp"
+#include "TinyTTSTools/Vocoder/FormantVoiceConfig.h"
 #include "duration_profile.hpp"
 #include "phoneme_sequence.hpp"
+#endif
+#ifdef VOX_DIPHONE
+#include "experiment_diphone.hpp"
 #endif
 #ifdef VOX_CMU
 #include "cmu_diphone.hpp"
@@ -49,26 +54,32 @@ constexpr std::uint32_t kRhythmSampleRate = 16'000;
 constexpr std::size_t kPcmBytes = kSlotCount * speech::kMaxSamples * sizeof(std::int16_t);
 
 #ifdef VOX_TTS_TOOLS
-struct ToolsRenderContext {
-    voice::ToolsPreset preset;
-};
-
-voice_experiment::PhonemeParams read_phoneme_controls(void* context, std::size_t, const char*)
+voice_experiment::PhonemeParams read_phoneme_controls(voice::ToolsPreset preset)
 {
     const auto pots = pot::left_to_right(pot::percentages());
-    const auto preset = static_cast<ToolsRenderContext*>(context)->preset;
-    voice_experiment::PhonemeParams params;
-    params.volume = preset == voice::ToolsPreset::formant ? 0.7F : 1.0F;
+    const bool formant = preset == voice::ToolsPreset::formant;
+    voice_experiment::PhonemeParams params{.pitch_hz = 120.0F, .volume = formant ? 0.7F : 1.0F};
     if (pot::ready()) {
-        params.pitch_hz = 80.0F + 1.4F * static_cast<float>(pots[0]);
-        params.speed = 0.5F + 0.015F * static_cast<float>(pots[1]);
-        params.voicing = static_cast<float>(pots[2]) / 100.0F;
-    } else {
-        params.pitch_hz = 120.0F;
-        params.speed = 1.0F;
-        params.voicing = 1.0F;
+        params.pitch_hz = voice::tools_pitch_hz(pots[0]);
+        if (!formant) params.speed = 0.5F + 0.015F * static_cast<float>(pots[1]);
+        if (formant) params.voicing = pots[1] / 100.0F;
     }
     return params;
+}
+
+FormantVoiceConfig formant_config(std::size_t index)
+{
+    const auto& preset = voice::kFormantPresets[index];
+    FormantVoiceConfig config;
+    config.mouthScale = preset.mouth_scale;
+    config.throatScale = preset.throat_scale;
+    config.spectralTilt = preset.spectral_tilt;
+    config.enableF4 = true;
+    config.overlapMs = 0;
+    config.jitterPct = 0;
+    config.shimmerPct = 0;
+    config.breathiness = 0.047F;
+    return config;
 }
 
 void yield_vocoder(void*)
@@ -114,7 +125,8 @@ voice_experiment::PlanStatus rhythm_preparation = voice_experiment::PlanStatus::
 bool rhythm_supported(const phrase_bank::Selection& selection)
 {
 #ifdef VOX_TTS_TOOLS
-    return selection.engine == voice::Engine::tinyttstools;
+    return selection.engine == voice::Engine::tinyttstools &&
+           selection.tools_preset != voice::ToolsPreset::diphone;
 #else
     (void)selection;
     return false;
@@ -124,7 +136,8 @@ bool rhythm_supported(const phrase_bank::Selection& selection)
 #ifdef VOX_TTS_TOOLS
 esp_err_t render_rhythm(Slot& slot, const phrase_bank::Selection& selection,
                         voice_experiment::Vocoder vocoder, voice_experiment::PhonemeParams params,
-                        const phrase_bank::PendingText& pending, std::size_t sequence)
+                        const phrase_bank::PendingText& pending, std::size_t sequence,
+                        const FormantVoiceConfig* config_voice)
 {
     using namespace voice_experiment;
     // The producer is the only caller. Keep the bounded plan off its DSP stack.
@@ -161,7 +174,7 @@ esp_err_t render_rhythm(Slot& slot, const phrase_bank::Selection& selection,
     }
     if (status != PlanStatus::ok) return ESP_ERR_INVALID_SIZE;
     const auto result = render_tools(vocoder, analyzed, plan, params, slot.storage,
-                                     yield_vocoder, nullptr, &slot.phrase.visemes);
+                                     yield_vocoder, nullptr, &slot.phrase.visemes, config_voice);
     if (!result.ok || result.samples != plan.total_samples) return ESP_FAIL;
     slot.phrase.audio = {slot.storage.first(result.samples), kRhythmSampleRate};
     return ESP_OK;
@@ -190,11 +203,31 @@ void recycle(Slot* slot)
     xQueueSend(reusable, &slot, 0);
 }
 
+#ifdef VOX_DIPHONE_BENCHMARK
+void benchmark_diphone()
+{
+    constexpr auto phrase = "The water remembers everything.";
+    // The producer owns all slots until it starts publishing them below.
+    for (unsigned attempt = 0; attempt < 6; ++attempt) {
+        const auto yield = attempt == 5 ? yield_vocoder : nullptr;
+        const auto start = esp_timer_get_time();
+        const auto result = voice_experiment::render_diphone(phrase, {}, slots.front().storage, yield);
+        const auto elapsed = esp_timer_get_time() - start;
+        ESP_LOGI(kTag, "DIPHONE bench run=%u yield=%d ok=%d render_us=%" PRId64 " frames=%zu",
+                 attempt + 1, yield != nullptr, result.ok, elapsed, result.samples);
+        vTaskDelay(1);
+    }
+}
+#endif
+
 void produce(void*)
 {
     std::uint32_t topic_revision = 0;
     std::size_t sequence = 0;
     std::uint32_t id = 0;
+#ifdef VOX_DIPHONE_BENCHMARK
+    benchmark_diphone();
+#endif
     for (;;) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
         for (;;) {
@@ -256,18 +289,38 @@ void produce(void*)
                 continue;
             }
 #if defined(VOX_CMU) || defined(VOX_TTS_TOOLS)
+#ifdef VOX_DIPHONE
+            if (selection.engine == voice::Engine::tinyttstools &&
+                selection.tools_preset == voice::ToolsPreset::diphone) {
+                const auto pots = pot::left_to_right(pot::percentages());
+                const auto params = pot::ready()
+                    ? voice_experiment::diphone_panel_controls(pots[0], pots[1], 100)
+                    : voice_experiment::DiphoneControls{};
+                const auto start = esp_timer_get_time();
+                const auto result = voice_experiment::render_diphone(
+                    phrase.text.data(), params, slot->storage, yield_vocoder);
+                err = result.ok ? ESP_OK : ESP_FAIL;
+                if (err == ESP_OK) {
+                    phrase.audio = {slot->storage.first(result.samples), 16000};
+                    phrase.visemes.clear();
+                    ESP_LOGI(kTag, "DIPHONE render_us=%" PRId64 " frames=%zu: %s",
+                             esp_timer_get_time() - start, result.samples, phrase.text.data());
+                }
+            } else
+#endif
             if (selection.engine == voice::Engine::tinyttstools) {
 #ifdef VOX_TTS_TOOLS
-                ToolsRenderContext capture{selection.tools_preset};
                 const auto vocoder = selection.tools_preset == voice::ToolsPreset::formant
                     ? voice_experiment::Vocoder::formant : voice_experiment::Vocoder::psola;
-                const auto params = read_phoneme_controls(&capture, 0, nullptr);
+                const auto params = read_phoneme_controls(selection.tools_preset);
+                const auto config = formant_config(selection.formant_preset);
+                const auto* config_voice = vocoder == voice_experiment::Vocoder::formant ? &config : nullptr;
                 if (selection.rhythm) {
-                    err = render_rhythm(*slot, selection, vocoder, params, pending, sequence);
+                    err = render_rhythm(*slot, selection, vocoder, params, pending, sequence, config_voice);
                 } else {
                     const auto result = voice_experiment::render_tools(
                         vocoder, phrase.text.data(), params, slot->storage, yield_vocoder, nullptr,
-                        &phrase.visemes);
+                        &phrase.visemes, config_voice);
                     err = result.ok ? ESP_OK : ESP_FAIL;
                     if (err == ESP_OK) phrase.audio = {slot->storage.first(result.samples), 16000};
                 }
@@ -292,8 +345,6 @@ void produce(void*)
                     const auto pots = pot::left_to_right(pot::percentages());
                     synthesis.pitch_percent = 50 + (150 * pots[0] + 50) / 100;
                     synthesis.rate_percent = 20 + (230 * pots[1] + 50) / 100;
-                    // A 0–200% span keeps the full pot travel useful around 100%.
-                    synthesis.gain_percent = 2 * pots[2];
                 }
                 err = speech::synthesize(phrase.text.data(), slot->storage, phrase.audio,
                                          synthesis);
@@ -309,6 +360,16 @@ void produce(void*)
                     phrase.text = pending.fallback;
                     err = speech::synthesize(phrase.text.data(), slot->storage, phrase.audio,
                                              preset.synthesis);
+                }
+            }
+            if (err == ESP_OK && selection.panel_fx) {
+                const auto fx_started = esp_timer_get_time();
+                if (phrase.audio.sample_rate_hz != 16000 ||
+                    !voice::apply_panel_fx(slot->storage.first(phrase.audio.samples.size()))) {
+                    err = ESP_FAIL;
+                } else {
+                    ESP_LOGI(kTag, "FLG+CHORUS render_us=%" PRId64 " frames=%zu",
+                             esp_timer_get_time() - fx_started, phrase.audio.samples.size());
                 }
             }
             if (err != ESP_OK) {
@@ -392,7 +453,7 @@ esp_err_t phrase_bank::start()
 
 bool phrase_bank::select(topics::Topic topic, voice::PresetId preset, voice::Engine engine,
                          voice::ToolsPreset tools_preset, std::uint32_t controls_revision,
-                         std::optional<voice_experiment::RhythmConfig> rhythm)
+                         std::optional<voice_experiment::RhythmConfig> rhythm, std::size_t formant_preset, bool panel_fx)
 {
     if (!producer) {
         return false;
@@ -404,7 +465,7 @@ bool phrase_bank::select(topics::Topic topic, voice::PresetId preset, voice::Eng
                 slot->phrase.audio = {};
                 recycle(slot);
                 return text;
-            }, engine, tools_preset, controls_revision, rhythm)) {
+            }, engine, tools_preset, controls_revision, rhythm, formant_preset, panel_fx)) {
             return false;
         }
         rhythm_preparation = rhythm && !rhythm_supported(ready.selection())

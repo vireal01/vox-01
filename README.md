@@ -114,6 +114,21 @@ idf.py -p /dev/cu.YOUR_BOARD_PORT flash monitor
 Leave BOOT released for a normal reset. If automatic flashing fails, hold
 BOOT, tap EN/RESET, release BOOT, then retry flashing.
 
+## Desktop Voice Lab
+
+On macOS, with Xcode Command Line Tools, Git, Python 3 and Homebrew installed:
+
+```sh
+brew install espeak-ng ffmpeg && bash tools/voice_lab/start.sh
+```
+
+Open the loopback URL printed by the server, normally
+`http://127.0.0.1:8765`. The first run downloads the pinned engines and
+resources into the ignored build directory. Codec2 is built from its pin. If
+CMake is missing, the script installs it in a build-local Python environment.
+See the [Voice Lab controls and
+listening procedure](docs/VOICE-ENGINE-EXPERIMENT.md#desktop-voice-lab).
+
 ## Render a phrase and retrieve the WAV
 
 If you are upgrading an M0 checkout, back up `sdkconfig` and rerun
@@ -156,10 +171,9 @@ confirm or hold for one second to cancel. Direction displays Memory.
 
 The Voice button cycles the renderer in this order: **Pico → Formant →
 PSOLA → Pico**. The main menu's Voice row shows the active renderer; tap on
-that row does not open a submenu. Pico has no selectable voice presets in this
-firmware. Its Pitch/Rate/Gain and the Formant/PSOLA controls are shown on the
-OLED when a pot moves. See the [Pico mapping](sample/README.md#controls) and
-[Formant/PSOLA mapping](docs/FORMANT-CONTROLS.md).
+that row does not open a submenu. The right pot chooses presets and the
+OLED shows the three controls when a pot moves. See the
+[panel mapping](docs/FORMANT-CONTROLS.md).
 
 ## Edit procedural text packs
 

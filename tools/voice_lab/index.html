@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VOX-01 Voice Lab</title>
+  <link rel="stylesheet" href="/lab.css">
+  <script src="/lab.js" defer></script>
+</head>
+<body>
+<main>
+  <h1>VOX-01 Voice Lab</h1>
+  <section class="workspace" aria-label="Audition">
+    <div class="row">
+      <label>Engine <select id="engine">
+        <option value="formant">Formant</option>
+        <option value="psola">PSOLA</option>
+        <option value="pico">PicoTTS</option>
+        <option value="espeak">eSpeak NG</option>
+        <option value="phoneme">PhonemeVocoder</option>
+        <option value="diphone">DiphoneVocoder</option>
+        <option value="diphone-v1">DiphoneVocoder v1</option>
+      </select></label>
+      <label>Mode <select id="mode">
+        <option value="free">Free</option><option value="rhythm">Rhythm</option>
+      </select></label>
+    </div>
+    <p id="engine-note" class="note"></p>
+    <label class="phrase">Phrase <textarea id="text" rows="2" maxlength="511">The moon is blue.</textarea></label>
+    <div class="row">
+      <label>Topic <select id="phrase-topic">
+        <option value="0">Cyberpunk</option><option value="1">AI</option>
+        <option value="2">Glitch</option><option value="3">Space</option>
+      </select></label>
+      <button id="generate">Generate phrase</button>
+    </div>
+    <div class="row transport">
+      <button id="render" class="primary">Render / Play</button>
+      <button id="play" disabled>Play current</button>
+      <button id="play-dry" disabled>Play dry</button>
+      <button id="stop">Stop</button>
+      <button id="wav" disabled>Export WAV</button>
+      <label><input id="auto" type="checkbox"> Auto-preview</label>
+    </div>
+    <p id="status" role="status">Loading native controls…</p>
+  </section>
+  <section class="workspace" aria-labelledby="compare">
+    <h2 id="compare">Compare</h2>
+    <div class="row">
+      <button id="capture-a" disabled>Capture A</button><button id="play-a" disabled>Play A</button><span id="label-a"></span>
+    </div>
+    <div class="row">
+      <button id="capture-b" disabled>Capture B</button><button id="play-b" disabled>Play B</button><span id="label-b"></span>
+    </div>
+    <p class="note">Capture each render. A and B play when their phrase matches the editor.</p>
+  </section>
+  <section class="workspace" aria-labelledby="presets">
+    <h2 id="presets">Presets</h2>
+    <div class="row">
+      <label id="factory-label">Formant voices <select id="factory"><option value="">Choose voice</option></select></label>
+      <button id="reset">Reset controls</button>
+    </div>
+    <div class="row">
+      <label>Name <input id="name" type="text" maxlength="80"></label>
+      <button id="save">Save locally</button>
+      <label>Saved <select id="saved"><option value="">Choose preset</option></select></label>
+      <button id="load">Load</button>
+    </div>
+    <div class="row">
+      <button id="export">Export JSON</button>
+      <button id="import">Import JSON</button>
+      <input id="file" type="file" accept=".json,application/json" hidden>
+    </div>
+  </section>
+  <section class="workspace" aria-labelledby="controls">
+    <h2 id="controls">Synthesis controls</h2>
+    <div id="formant-mode" class="row">
+      <label>Formant controls <select id="formant-view">
+        <option value="compact">Compact</option><option value="advanced">Advanced</option>
+      </select></label>
+      <button id="randomize">Randomize voice</button>
+    </div>
+    <p id="control-note" class="note"></p>
+    <div id="fields" class="groups"></div>
+  </section>
+  <section class="workspace" aria-labelledby="dsp-heading">
+    <h2 id="dsp-heading">DSP</h2>
+    <div id="dsp-chain"></div>
+    <div class="row">
+      <button id="add-dsp" aria-label="Add DSP effect" title="Add DSP effect">+</button>
+    </div>
+    <template id="dsp-stage">
+      <section class="dsp-stage">
+        <div class="row">
+          <label><input class="enable-dsp" type="checkbox" role="switch"> Enabled</label>
+          <label>Effect <select>
+            <option value="none">None / Bypass</option>
+            <option value="voclib">voclib</option>
+            <option value="codec2">Codec2</option>
+            <option value="lpc">LPC10 / Soundpipe</option>
+            <option value="granular">Granular synthesis</option>
+            <option value="frequency_shift">Frequency Shifter</option>
+            <option value="wavefold">Wavefolding</option>
+            <option value="feedback_delay">Feedback Delay</option>
+            <option value="amplitude_mod">Amplitude Modulation</option>
+            <option value="sample_hold">Sample &amp; Hold</option>
+            <option value="phase_distortion">Phase Distortion</option>
+            <optgroup label="DaisySP">
+              <option value="daisy_autowah">Auto-Wah</option>
+              <option value="daisy_chorus">Chorus</option>
+              <option value="daisy_decimator">Decimator / Bitcrusher</option>
+              <option value="daisy_flanger">Flanger</option>
+              <option value="daisy_overdrive">Overdrive</option>
+              <option value="daisy_pitch_shift">Pitch Shifter</option>
+              <option value="daisy_phaser">Phaser</option>
+              <option value="daisy_reverb">ReverbSC</option>
+            </optgroup>
+          </select></label>
+          <button type="button" class="reset-dsp">Reset controls</button>
+          <button type="button" class="remove-dsp" title="Remove effect">×</button>
+        </div>
+        <div class="groups"></div>
+      </section>
+    </template>
+    <p class="note">Portions of this software are based in part on code developed by Future Dynamics.</p>
+  </section>
+  <section class="workspace" id="phone-section" aria-labelledby="phonemes">
+    <h2 id="phonemes">Individual phonemes</h2>
+    <div class="row">
+      <button id="analyze">Analyze phrase</button>
+      <label>Phoneme <select id="phone" disabled></select></label>
+      <button id="clear-phone" disabled>Use phrase values</button>
+    </div>
+    <p id="phone-note" class="note">Individual values override the corresponding phrase controls.</p>
+    <div id="phone-fields" class="groups"></div>
+  </section>
+</main>
+</body>
+</html>

@@ -3,6 +3,29 @@
 This document owns the technical design. [CONCEPT.md](CONCEPT.md) owns musical
 behavior and [PLAN.md](PLAN.md) tracks implementation and verification.
 
+## Desktop Voice Lab
+
+[`tools/voice_lab/`](../tools/voice_lab) contains an HTML/JS client, loopback
+Python server and native C++ render CLI. The server validates version 1
+preset requests and starts a bounded renderer process. The CLI supplies the
+UI's control schema and defaults, reuses `experiment_tools`, G2P, the rhythm
+scheduler and the WAV header from `main/`, and calls Pico's pinned C core
+with file-based English resources. The host CLI owns the diphone bank.
+For eSpeak NG, the server uses the local CLI and its installed voice data.
+Any engine's rendered PCM can pass through the independent desktop DSP
+helper. Native effects and the DaisySP adapter in `tools/voice_lab/`
+process mono PCM at 16 kHz. ReverbSC is dynamically linked from
+DaisySP-LGPL. FFmpeg handles sample-rate conversion for voclib, Codec2
+and Soundpipe. A paired render returns the final wet WAV and the original dry WAV.
+The server applies the DSP stages in order, feeding each wet WAV into
+the next stage. Bypass returns the source WAV directly. Version 1 presets
+store an ordered `dsp` array of stages with effect, controls and an
+optional enabled flag that defaults to true. Disabled stages are skipped.
+The browser and API also accept a legacy single effect object. Files
+without DSP settings load with an empty chain.
+The [experiment guide](VOICE-ENGINE-EXPERIMENT.md#desktop-voice-lab) describes
+engine differences and the audition procedure.
+
 ## Firmware today
 
 The ESP-IDF project lives at the repository root. One native C++ component
@@ -65,11 +88,20 @@ uses a separate 12 MiB app partition. See the
 
 The optional TinyTTSTools integration provides Formant and PSOLA alongside
 PicoTTS. The physical Voice button cycles Pico → Formant → PSOLA → Pico, and
-the main menu displays the current renderer inline. There is no separate
-engine/preset screen or selectable Pico preset. Formant and PSOLA map the pots
-left-to-right to pitch, speed and voicing; Voice no longer changes them to F0
-contours. Pico maps the same physical pots to pitch, rate and gain. Pot and
-engine changes invalidate queued renders; audio already playing is unchanged.
+the main menu displays the current renderer inline. The right pot selects a
+preset for each renderer. See the [panel mapping](FORMANT-CONTROLS.md).
+
+The phrase FIFO selection carries the Formant timbre and a flag for the
+Flanger → Chorus chain. The producer applies the chain to 16 kHz PCM before
+publication, using the pinned MIT DaisySP processors with Voice Lab defaults.
+A render uses an internal delay state and one temporary float buffer in
+PSRAM. Frame count and viseme timing stay aligned. A selection change
+invalidates stale prepared PCM. Current playback continues with the audio it
+already owns.
+The opt-in Diphone build uses the same prepared phrase slots and native
+whole-sequence adapter as Voice Lab. Both renderers use a two-block ADPCM
+cache over the immutable pinned bank. The [Diphone experiment](VOICE-ENGINE-EXPERIMENT.md#diphone-on-esp32-s3)
+owns build settings and control mapping.
 The phrase producer reserves a 12 KiB FreeRTOS stack in TinyTTSTools builds
 for the vocoders' per-phoneme DSP. Other profiles reserve 6 KiB. Resetting a
 viseme timeline only resets its event count.
@@ -255,7 +287,7 @@ when comparisons require them.
 
 ### Future standalone architecture
 
-Replace remote phrase preparation with embedded generation, embedded TTS, and/or embedded DSP as justified by tests. Preserve the same conceptual `PreparedPhrase` contract and playback pipeline. Desktop and firmware use separate native implementations; shared concepts do not imply shared source code across Python and C++.
+Replace remote phrase preparation with embedded generation, embedded TTS, and/or embedded DSP as justified by tests. Preserve the same conceptual `PreparedPhrase` contract and playback pipeline. The Desktop Voice Lab shares the native DSP and G2P sources described above. The phrase-preparation applications run independently.
 
 ### Growth of the source tree
 

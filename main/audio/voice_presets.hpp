@@ -18,9 +18,14 @@ constexpr std::string_view engine_name(Engine e) {
     return "?";
 }
 
-enum class ToolsPreset { psola, formant };
-inline constexpr std::array<ToolsPreset, 2> kToolsPresets{ToolsPreset::psola, ToolsPreset::formant};
+enum class ToolsPreset { psola, formant, diphone };
+#ifdef VOX_DIPHONE
+inline constexpr std::array kToolsPresets{ToolsPreset::psola, ToolsPreset::formant, ToolsPreset::diphone};
+inline constexpr std::array<std::string_view, 3> kToolsPresetNames{"PSOLA", "FORMANT", "DIPHONE"};
+#else
+inline constexpr std::array kToolsPresets{ToolsPreset::psola, ToolsPreset::formant};
 inline constexpr std::array<std::string_view, 2> kToolsPresetNames{"PSOLA", "FORMANT"};
+#endif
 constexpr std::size_t tools_index(ToolsPreset id) { return static_cast<std::size_t>(id); }
 constexpr std::string_view tools_preset_name(ToolsPreset id) { return kToolsPresetNames[tools_index(id)]; }
 constexpr std::string_view selected_name(Engine engine, ToolsPreset tools_preset)

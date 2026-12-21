@@ -102,6 +102,11 @@ public:
         } else if (active_engine_ == voice::Engine::tinyttstools &&
                    active_tools_preset_ == voice::ToolsPreset::formant) {
             active_tools_preset_ = voice::ToolsPreset::psola;
+#ifdef VOX_DIPHONE
+        } else if (active_engine_ == voice::Engine::tinyttstools &&
+                   active_tools_preset_ == voice::ToolsPreset::psola) {
+            active_tools_preset_ = voice::ToolsPreset::diphone;
+#endif
         } else {
             active_engine_ = voice::Engine::pico;
             active_tools_preset_ = voice::ToolsPreset::psola;

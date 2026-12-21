@@ -7,6 +7,9 @@
 #include "viseme.hpp"
 #include "rhythm_scheduler.hpp"
 
+struct FormantVoiceConfig;
+class ConcatenatedAudioVocoder;
+
 namespace voice_experiment {
 
 enum class Vocoder { formant, psola, phoneme };
@@ -20,6 +23,7 @@ struct PhonemeParams {
     float f0_start_ratio = 1;
     float f0_mid_ratio = 1;
     float f0_end_ratio = 1;
+    std::uint8_t modifier = 0;
 };
 
 struct RenderResult {
@@ -34,7 +38,8 @@ using RenderYield = void (*)(void* context);
 RenderResult render_tools(Vocoder vocoder, std::string_view text, float pitch_hz,
                           float speed, std::span<std::int16_t> output,
                           std::span<const PhonemeParams> overrides = {},
-                          VisemeTimeline* visemes = nullptr);
+                          VisemeTimeline* visemes = nullptr,
+                          const FormantVoiceConfig* voice = nullptr);
 
 // Render the complete phrase with one fixed parameter snapshot. The optional
 // yield callback runs after each PCM write so embedded callers can service
@@ -42,13 +47,21 @@ RenderResult render_tools(Vocoder vocoder, std::string_view text, float pitch_hz
 RenderResult render_tools(Vocoder vocoder, std::string_view text,
                           PhonemeParams params, std::span<std::int16_t> output,
                           RenderYield yield = nullptr, void* yield_context = nullptr,
-                          VisemeTimeline* visemes = nullptr);
+                          VisemeTimeline* visemes = nullptr,
+                          const FormantVoiceConfig* voice = nullptr);
 
 // Execute a 16 kHz rhythm plan with one vocoder instance and measured viseme offsets.
 RenderResult render_tools(Vocoder vocoder, const AnalyzedPhrase& phrase,
                           const SpeechPlan& plan, PhonemeParams params,
                           std::span<std::int16_t> output, RenderYield yield = nullptr,
-                          void* yield_context = nullptr, VisemeTimeline* visemes = nullptr);
+                          void* yield_context = nullptr, VisemeTimeline* visemes = nullptr,
+                          const FormantVoiceConfig* voice = nullptr,
+                          std::span<const PhonemeParams> overrides = {});
+
+// Whole-sequence rendering preserves the concatenative vocoder's lookahead.
+RenderResult render_concatenated(ConcatenatedAudioVocoder& synth, unsigned sample_rate, std::string_view text,
+                                 PhonemeParams params, std::span<std::int16_t> output,
+                                 RenderYield yield = nullptr);
 
 // Synchronous producer API. Call from a synthesis task, never an audio DMA
 // callback. The sink may block for backpressure and returns false to cancel.

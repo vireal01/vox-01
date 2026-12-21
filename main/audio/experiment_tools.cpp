@@ -63,7 +63,8 @@ bool valid(PhonemeParams p) {
            std::isfinite(p.voicing) && p.voicing >= 0 && p.voicing <= 1 &&
            std::isfinite(p.f0_start_ratio) && p.f0_start_ratio > 0 &&
            std::isfinite(p.f0_mid_ratio) && p.f0_mid_ratio > 0 &&
-           std::isfinite(p.f0_end_ratio) && p.f0_end_ratio > 0;
+           std::isfinite(p.f0_end_ratio) && p.f0_end_ratio > 0 &&
+           p.modifier <= static_cast<std::uint8_t>(PhonemeModifier::TONE_CHECKED);
 }
 
 PhonemeSynthesisParams native_params(PhonemeParams params) {
@@ -76,6 +77,7 @@ PhonemeSynthesisParams native_params(PhonemeParams params) {
     native.f0StartRatio = params.f0_start_ratio;
     native.f0MidRatio = params.f0_mid_ratio;
     native.f0EndRatio = params.f0_end_ratio;
+    native.modifier = static_cast<PhonemeModifier>(params.modifier);
     return native;
 }
 
@@ -119,9 +121,8 @@ void fade_edge(std::span<std::int16_t> pcm, bool fade_in) {
 RenderResult render_plan(VocoderBase& synth, unsigned copies, const AnalyzedPhrase& phrase,
                          const SpeechPlan& plan, PhonemeParams params,
                          std::span<std::int16_t> output, RenderYield yield,
-                         void* yield_context, VisemeTimeline* timeline) {
-    auto native = native_params(params);
-    native.speed = 1;
+                         void* yield_context, VisemeTimeline* timeline,
+                         std::span<const PhonemeParams> overrides) {
     std::array<std::uint32_t, kMaxRhythmPhones> actual_starts{};
     std::uint32_t cursor = 0;
     std::size_t next_phone = 0;
@@ -150,6 +151,8 @@ RenderResult render_plan(VocoderBase& synth, unsigned copies, const AnalyzedPhra
                     phone.end_sample <= planned_offset || phone.end_sample > event.end_sample) return {};
                 planned_offset = phone.end_sample;
                 actual_starts[i] = sink.samples();
+                auto native = native_params(overrides.empty() ? params : overrides[i]);
+                native.speed = 1;
                 native.durationMs = phone.duration_ms;
                 if (!synth.sayPhoneme(PhonemeType::ARPAbet, phrase.phones[i].symbol.data(), sink, native) ||
                     sink.overflow() || sink.samples() == actual_starts[i]) return {};
@@ -252,29 +255,19 @@ StreamResult stream(VocoderBase& synth, StreamSink& sink, std::string_view text,
 RenderResult render_tools(Vocoder vocoder, std::string_view text, float pitch_hz,
                           float speed, std::span<std::int16_t> output,
                           std::span<const PhonemeParams> overrides,
-                          VisemeTimeline* visemes) {
+                          VisemeTimeline* visemes, const FormantVoiceConfig* voice) {
     const PhonemeParams phrase{pitch_hz, speed, 0};
     if (text.empty() || output.empty() || !valid(phrase)) return {};
     if (vocoder == Vocoder::formant) {
         PcmSink sink(output, 1);
         FormantVocoder synth(16000);
+        if (voice) synth.setVoiceConfig(*voice);
         return render(synth, sink, text, phrase, overrides, visemes);
     }
     if (vocoder == Vocoder::phoneme) {
         if (!overrides.empty() || pitch_hz != 0) return {};
-        PcmSink sink(output, 2);
         PhonemeVocoder synth(ArpabetWAVDictionary);
-        const auto phonemes = natural_phonemes(text);
-        if (phonemes.empty()) return {};
-        std::string sequence;
-        for (const auto& phoneme : phonemes) {
-            if (!sequence.empty()) sequence += ' ';
-            sequence += phoneme;
-        }
-        PhonemeSynthesisParams params;
-        params.speed = speed;
-        const bool ok = synth.sayPhoneme(PhonemeType::ARPAbet, sequence, sink, params);
-        return {ok && !sink.overflow() && sink.samples() > 0, sink.samples()};
+        return render_concatenated(synth, synth.sampleRate(), text, phrase, output);
     }
     if (vocoder == Vocoder::psola) {
         PcmSink sink(output, 2);
@@ -284,13 +277,32 @@ RenderResult render_tools(Vocoder vocoder, std::string_view text, float pitch_hz
     return {};
 }
 
+RenderResult render_concatenated(ConcatenatedAudioVocoder& synth, unsigned sample_rate, std::string_view text,
+                                 PhonemeParams params, std::span<std::int16_t> output,
+                                 RenderYield yield) {
+    if (!valid(params) || output.empty() || (sample_rate != 8000 && sample_rate != 16000))
+        return {};
+    PcmSink sink(output, 16000 / sample_rate, yield);
+    const auto phonemes = natural_phonemes(text);
+    if (phonemes.empty()) return {};
+    std::string sequence;
+    for (const auto& phoneme : phonemes) {
+        if (!sequence.empty()) sequence += ' ';
+        sequence += phoneme;
+    }
+    const bool ok = synth.sayPhoneme(PhonemeType::ARPAbet, sequence, sink, native_params(params));
+    return {ok && !sink.overflow() && sink.samples() > 0, sink.samples()};
+}
+
 RenderResult render_tools(Vocoder vocoder, std::string_view text,
                           PhonemeParams params, std::span<std::int16_t> output,
-                          RenderYield yield, void* yield_context, VisemeTimeline* visemes) {
+                          RenderYield yield, void* yield_context, VisemeTimeline* visemes,
+                          const FormantVoiceConfig* voice) {
     if (text.empty() || output.empty() || !valid(params)) return {};
     if (vocoder == Vocoder::formant) {
         PcmSink sink(output, 1, yield, yield_context);
         FormantVocoder synth(16000);
+        if (voice) synth.setVoiceConfig(*voice);
         return render(synth, sink, text, params, {}, visemes);
     }
     if (vocoder == Vocoder::psola) {
@@ -304,18 +316,22 @@ RenderResult render_tools(Vocoder vocoder, std::string_view text,
 RenderResult render_tools(Vocoder vocoder, const AnalyzedPhrase& phrase,
                           const SpeechPlan& plan, PhonemeParams params,
                           std::span<std::int16_t> output, RenderYield yield,
-                          void* yield_context, VisemeTimeline* visemes) {
+                          void* yield_context, VisemeTimeline* visemes,
+                          const FormantVoiceConfig* voice, std::span<const PhonemeParams> overrides) {
     if (visemes) visemes->clear();
     if (plan.sample_rate != 16000 || !plan.total_samples || plan.total_samples > output.size() ||
         phrase.phones.size() != plan.phones.size() || phrase.phones.empty() ||
-        phrase.phones.size() > kMaxRhythmPhones || !valid(params)) return {};
+        phrase.phones.size() > kMaxRhythmPhones || !valid(params) ||
+        (!overrides.empty() && (overrides.size() != phrase.phones.size() ||
+                               !std::ranges::all_of(overrides, valid)))) return {};
     RenderResult result;
     if (vocoder == Vocoder::formant) {
         FormantVocoder synth(16000);
-        result = render_plan(synth, 1, phrase, plan, params, output, yield, yield_context, visemes);
+        if (voice) synth.setVoiceConfig(*voice);
+        result = render_plan(synth, 1, phrase, plan, params, output, yield, yield_context, visemes, overrides);
     } else if (vocoder == Vocoder::psola) {
         PSOLAVocoder synth(ArpabetWAVDictionary);
-        result = render_plan(synth, 2, phrase, plan, params, output, yield, yield_context, visemes);
+        result = render_plan(synth, 2, phrase, plan, params, output, yield, yield_context, visemes, overrides);
     }
     if (!result.ok && visemes) visemes->clear();
     return result;

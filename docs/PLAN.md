@@ -1291,6 +1291,308 @@ Cyberpunk phrase (21,440 PCM frames). Image SHA-256:
   and restart the pulses, return to Internal through Source, and check
   the original menu and playback behavior.
 
+## Desktop Voice Lab — host renders verified
+
+This owner-approved voice-engine experiment runs independently of the
+current firmware and hardware work. The lab exposes Formant, PSOLA,
+PicoTTS, PhonemeVocoder and DiphoneVocoder in one browser. Ten named
+Formant candidates are available for auditioning. See the [startup
+command](../README.md#desktop-voice-lab) and [listening procedure and
+render times](VOICE-ENGINE-EXPERIMENT.md#desktop-voice-lab).
+
+**Host** — `bash tools/voice_lab/start.sh --build-only` compiled the native
+renderer against the pinned dependencies. With `VOX_PICO_DIR` set to the
+pinned checkout, `python3 tools/voice_lab/smoke.py build/voice-lab/render "$VOX_PICO_DIR/pico/lang"`
+passed all five engine renders, exact 32,000-frame Rhythm output for
+Formant and PSOLA, native control checks and fixed-pitch/duration timbre
+comparisons. Headless macOS Chrome exercised playback state for all five
+engines, same-phrase A/B, per-phone edits, exact JSON save/load and
+import/export, Rhythm WAV export, Stop and debounced preview. The
+`experiment_tools_test`, `experiment_stream_test`, `rhythm_scheduler_test`
+and `wav_header_test` C++20 tests built and ran with Apple Clang and
+`-O2 -Wall -Wextra -Werror`. `python3 -m unittest discover -s tests -v`
+passed 12 tests and skipped the asset-dependent test suite.
+
+**Compact Formant** — The browser opens Formant with six sliders and one
+modifier selector. `node --check tools/voice_lab/lab.js` passed. A headless
+Chrome check verified the control count, fixed/default values across random
+draws, auto-preview, exact local save/load, a 32,000-frame Rhythm render
+and preservation of custom settings when loading an Advanced preset.
+A Node check verified that Compact saves breathiness at 0.047 across 30
+random draws, Advanced retains its native default, and the native CLI
+renders Formant with the fixed value. The change is browser-side.
+
+A targeted Node check of the Compact randomizer passed for both linked and
+independent resonance draws and preserved Pitch and speedScale. A follow-up
+check verified that Randomize resets Modifier to None in Free and Rhythm
+while manual modifier selection remains available. `node --check tools/voice_lab/lab.js`
+also passed.
+
+A Node check verified a 120 Hz default for Compact Formant on startup and
+reset, along with preservation of explicit preset pitch values.
+
+**F1 gain experiment** — The macOS build applies the local normalization
+patch below `mouthScale = 1`. See [instrumented results](VOICE-ENGINE-EXPERIMENT.md#render-path-and-assets).
+`bash tools/voice_lab/start.sh --build-only` and the native five-engine smoke
+check passed. Diagnostic PCM at 135 Hz matched the pinned original at
+scales 1.0 and 1.3 and differed at 0.50 and 0.65. This build used the desktop
+patch. Device and listening checks remain open.
+
+**Low-scale peak control** — The desktop F1 patch now scales each low-F1
+phoneme before PCM conversion and limits the final gain from the measured
+peak. The five-engine native smoke check passed after
+`bash tools/voice_lab/start.sh --build-only`. An 81-render matrix across
+three phrases, pitches, low mouthScale values and spectral tilts returned
+no full-scale PCM samples. PCM at 1.0 and 1.3 matched the original pin.
+The live server returned the rebuilt renderer's WAV. Audible evaluation
+remains open.
+
+**Zero-overlap joins** — A diagnostic renderer using the pinned G2P counted
+the absolute PCM step at every Formant phoneme join across three phrases and
+mouth scales 0.50, 0.65 and 1.0 at 120 Hz. Before the edge taper, the worst
+step across those cases was 1,465 PCM units. After the taper, every measured
+join step was zero and all phoneme frame offsets were unchanged.
+`bash tools/voice_lab/start.sh --build-only` and the native five-engine smoke
+check passed. The live server returned the rebuilt renderer's WAV.
+
+**Peak control across mouth scales** — At 1.14 and 120 Hz, the previous
+instrumented path folded 499 float samples and clipped 17 at final gain
+for “The water remembers everything.” The desktop peak control now applies
+throughout the range. `bash tools/voice_lab/start.sh --build-only` and the
+five-engine smoke test passed, including a six-scale PCM ceiling regression.
+The live server's 1.14 render matched the rebuilt CLI.
+
+**Panel candidates** — Seven Compact Formant voices are available in the
+[proposed knob order](VOICE-ENGINE-EXPERIMENT.md#seven-panel-candidates).
+A Node check verified that selecting each candidate preserves the current
+Pitch and speedScale. All seven rendered at 120 Hz in Free and Rhythm,
+with zero full-scale PCM samples and 32,000 frames per Rhythm render.
+The owner removed Hollow after listening and placed Glass before Thin.
+
+**Phrase editor** — The lab builds the four firmware phrase packs and
+offers their procedural generator beside the editor. `bash tools/voice_lab/start.sh --build-only`,
+the five-engine smoke test and the four Python phrase-pack tests passed.
+Loopback checks generated and rendered each topic in Formant Free and
+Rhythm, PSOLA Rhythm and Pico Free. Chrome verified that Generate fills the
+editor and Auto-preview plays the generated phrase.
+
+**Target** — ESP-IDF v5.5.1 built the existing Pico/Formant/PSOLA profile,
+producing a 2,101,584-byte app, using the pinned Pico component checkout
+and TinyTTSTools:
+
+```sh
+IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B build/voice-lab-target \
+  -D "SDKCONFIG=$PWD/build/voice-lab-target/sdkconfig" \
+  -D COMPONENTS=main -D "EXTRA_COMPONENT_DIRS=$PICO_CHECKOUT" \
+  -D "VOX_TTS_TOOLS_DIR=$TOOLS" build
+```
+
+### Formant panel mapping
+
+The owner selected Pitch, Voicing and Preset in that physical order. The
+right pot selects one of seven preset zones from its calibrated travel.
+The FIFO selection includes the preset ID; movements within the same zone
+leave that selection and its prepared work eligible. Crossing a zone
+revises the selection. See the [mapping and thresholds](FORMANT-CONTROLS.md).
+
+**Host** — Apple Clang C++20 with `-Wall -Wextra -Werror` built and ran
+`formant_preset_test`, `voice_preset_selection_test`,
+`experiment_tools_test`, `experiment_stream_test` and
+`rhythm_scheduler_test`. The Formant preset test covers both sides of
+each zone, hysteresis, in-zone publication, requeueing text on a change and
+rejecting stale in-flight PCM. The native Voice Lab build and five-engine
+smoke test passed using the shared catalog.
+
+**Target** — The ESP32-S3 build command above passed with ESP-IDF v5.5.1
+and produced a 2,108,512-byte app.
+
+**Device** — esptool v4.14.0 wrote the bootloader, application and
+partition table with `esptool --chip esp32s3 -p <USB-port> -b 460800
+--before default_reset --after hard_reset write_flash @flash_args`. All
+three hashes verified and esptool requested a hard reset. Runtime potentiometer diagnostics were observed over USB after reset.
+Physical knob direction, boundary behavior and listening still need
+verification on the panel.
+
+
+### Diphone ESP32-S3 experiment
+
+The owner selected the opt-in board experiment after trying Diphone in
+the desktop lab. See the [build profile, controls and measurements](VOICE-ENGINE-EXPERIMENT.md#diphone-on-esp32-s3).
+
+**Host** — `bash tools/voice_lab/start.sh --build-only` and the five-engine
+smoke test passed. Ten Mac runs per settings matched the pinned decoder's
+WAV byte-for-byte across the four tested settings. The native reference
+median fell from 31.84 to 1.11 ms. The C++20 OLED/Voice test passed with
+both the three- and four-engine cycle.
+
+**Target** — The documented ESP-IDF v5.5.1 build passed with a
+3,166,320-byte app. The 3 MiB app size guard rejected the initial build
+by 20,592 bytes. The existing large-app experiment table keeps the previous
+data partition and application offsets.
+
+**Device** — esptool v4.14.0 wrote and verified the bootloader, application
+and partition table on the connected ESP32-S3. USB diagnostics reported
+all six startup benchmark runs. The median render-only time was 601.52 ms
+and the run using the phrase producer's cooperative yields was 1,063.99 ms
+for 3.208 seconds of audio. The normal Pico queue also resumed preparation.
+Panel audition and manual Diphone control checks remain open.
+
+**Desktop decoder A/B** — Voice Lab exposes a desktop Original entry that
+uses the pinned sample-at-a-time path. Both entries share the same controls
+and whole-sequence vocoder. The native smoke check covers four comparisons.
+A 36-case CLI matrix matched the cached, Original and previous pre-cache
+WAVs byte-for-byte, and the live HTTP comparison matched at resampling 98,
+speed 1 and Auto unit duration. The alternate decoder selector is host-only.
+
+**Desktop Diphone v1** — The v1 entry replaces Original in the lab.
+`bash tools/voice_lab/start.sh --build-only` and the native smoke test
+passed. The smoke checks both “is” and the baseline phrase with crossfade
+enabled and disabled. Twelve additional standard/v1 pairs ran with
+Native or 98 resampling and 4 or 30 ms crossfade. The live API matched
+the saved WAVs for “is”. At Native and 30 ms crossfade, the standard word
+render lasted 286 ms and v1 lasted 318 ms. Listening remains open.
+The firmware Diphone renderer keeps the standard joins.
+
+**Desktop Diphone vowel onset** — The owner heard no clear improvement
+from v1 joins on “is.” Inspection of the matching ADPCM unit exposed excess
+leading silence in SIL_IH. A v1-only prefix correction moved the measured
+onset from 80 to 50 ms, but the owner heard a sharper artifact. The prefix
+correction was reverted and the original v1 join experiment remains available.
+
+After reverting, the macOS build and five-engine smoke test passed.
+Eight CLI renders of “is” and the live v1 reference WAV matched the
+pre-trim renderer byte-for-byte.
+
+## Desktop Voice Lab DSP — host verified, listening open
+
+The approved desktop experiment adds eSpeak NG and independent voclib,
+Codec2 and Soundpipe LPC processing. SAM remains blocked by the named
+port's licensing status. See the [experiment guide](VOICE-ENGINE-EXPERIMENT.md#speech-post-processing)
+for versions, licenses and target port considerations.
+
+**Host** — `bash tools/voice_lab/start.sh --build-only` passed on Intel
+macOS. The existing `python3 -B tools/voice_lab/smoke.py build/voice-lab/render build/voice-lab/esp-picotts/pico/lang`
+passed. All six existing native entries produced identical WAVs for
+“The moon is blue.” compared with the pre-trim renderer. With the server
+running, `python3 -B tools/voice_lab/smoke_dsp.py http://127.0.0.1:18766`
+verified all 21 source/effect pairs in Free mode, Formant and PSOLA in
+Rhythm, all seven Codec2 modes, voclib shift boundaries and LPC frame-size
+bounds. Paired dry WAVs matched Bypass byte-for-byte. Wet PCM matched the
+dry frame count and stayed below full scale. Default processing on the
+test phrase took 434–740 ms for voclib, 338–391 ms for Codec2 and
+339–560 ms for LPC, including sample-rate conversion. Headless Chrome
+verified engine switching, DSP reset, dry playback, A capture and JSON
+export/import. Listening for intelligibility and characteristic artifacts
+remains open.
+
+**Target and device, voclib Noise benchmark** — The owner approved a
+temporary ESP32-S3 benchmark. A standalone ESP-IDF build flashed and ran
+with the same 32-band, six-filter Noise settings as the desktop test.
+For 3.050 s of prepared PCM, median voclib time on one 160 MHz core was
+7.157 s. The separate internal-RAM block path took 7.125 s in the
+kernel. See the [benchmark details](VOICE-ENGINE-EXPERIMENT.md#voclib-noise-timing-on-esp32-s3).
+The previous app was restored and esptool verified the application and
+partition table against the saved images. Full-pipeline latency and
+device listening remain open.
+
+### Seven additional desktop effects — host verified, listening open
+
+Granular synthesis, Frequency Shifter, Wavefolding, Feedback Delay,
+Amplitude Modulation, Sample & Hold and Phase Distortion are available in
+the DSP selector. See the [experiment guide](VOICE-ENGINE-EXPERIMENT.md#speech-post-processing)
+for controls and render behavior.
+
+**Host** — `bash tools/voice_lab/start.sh --build-only` and
+`python3 -B tools/voice_lab/smoke.py build/voice-lab/render build/voice-lab/esp-picotts/pico/lang`
+passed. `python3 -Bu tools/voice_lab/smoke_dsp.py http://127.0.0.1:18766`
+verified all 70 engine/effect pairs in Free mode, the seven new effects
+with Formant and PSOLA in Rhythm, paired Dry/Wet, upper control bounds,
+deterministic granular output and byte-identical zero mix. The new
+effects took 33–78 ms of server-side DSP time on Intel macOS for
+“The moon is blue.” across the seven engines. A tone and impulse check
+verified signed frequency shift and feedback tap timing. Headless Chrome
+verified the selector, a Frequency Shifter preset with an edited value,
+reset, rendering, dry playback, A capture and JSON export/import.
+
+**Target and device** — Desktop experiment. No target build or device
+measurement for these effects. Next action is to audition them and
+select candidates for an ESP32-S3 timing experiment.
+
+### DaisySP desktop effects — host verified, listening open
+
+The existing DSP selector includes eight DaisySP processors, including
+ReverbSC from DaisySP-LGPL. The
+[experiment guide](VOICE-ENGINE-EXPERIMENT.md#speech-post-processing)
+records the controls, pinned sources and overlap with earlier effects.
+
+**Host** — `bash tools/voice_lab/start.sh --build-only`,
+`python3 -B tools/voice_lab/smoke.py build/voice-lab/render build/voice-lab/esp-picotts/pico/lang`
+and `python3 -Bu tools/voice_lab/smoke_dsp.py http://127.0.0.1:18766`
+passed on Intel macOS. The HTTP test covered 56 DaisySP engine/effect pairs
+in Free mode, and all eight effects with Formant and PSOLA in Rhythm.
+It checked control range endpoints, zero mix, paired dry PCM, frame counts
+and output headroom. DSP time for “The moon is blue.” across the seven
+engines was 32–56 ms at defaults. In headless Chrome the DaisySP selector,
+Pitch Shifter preset save/load and reset, and Dry/Wet playback passed.
+
+**Target and device** — Desktop implementation. Next action is listening
+in the Lab to choose effects for any later ESP32-S3 measurements.
+
+### Desktop DSP chain — host verified
+
+Voice Lab renders effects in list order and saves them in the version 1
+preset. Each stage can be added, edited, reset or removed individually.
+See the [experiment guide](VOICE-ENGINE-EXPERIMENT.md#speech-post-processing).
+
+**Host** — `node --check tools/voice_lab/lab.js` and
+`python3 -Bu tools/voice_lab/smoke_dsp.py http://127.0.0.1:18766`
+passed. HTTP checks covered stage order, repeated effects, bypass,
+legacy single-effect requests, invalid stages and paired original dry
+audio. Disabled stages produce the same result as skipping them, and
+an entirely disabled chain returns the original WAV. Headless Chrome
+verified adding repeated effects, canceling and confirming removal,
+playback, save/load and legacy JSON import. It also confirmed that
+turning a stage off preserves its parameters and that the saved preset
+restores the disabled state.
+
+**Target and device** — Desktop implementation. Next action is to audition
+chains in Voice Lab.
+
+### Firmware Flanger → Chorus preset — flashed and rendered on ESP32-S3
+
+The right knob selects presets for all enabled voices. Formant adds an
+eighth zone for Neutral with effects. Pico, PSOLA, Diphone and optional
+CMU use Original and FLG+CHORUS. See [panel controls](FORMANT-CONTROLS.md)
+and [DSP defaults](VOICE-ENGINE-EXPERIMENT.md#firmware-flanger--chorus-preset).
+
+**Host** — Apple Clang C++20 with `-Wall -Wextra -Werror` built and ran
+`formant_preset_test`, `voice_preset_selection_test` (standard and
+Diphone profiles), `topic_selection_test`, `potentiometer_test` and
+`panel_controls_test`. The firmware DSP compiled on the Mac with
+allocation and scheduler stubs. Twice rendering the same 37,120-frame
+Pico fixture gave identical PCM. Against the desktop chain on that same
+fixture the maximum difference was one PCM16 LSB.
+
+**Target** — ESP-IDF 5.5.1 built a 3,168,896-byte application with
+the 12 MiB factory partition. Build command with the pinned checkouts:
+
+```sh
+IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B build/panel-fx-target \
+  -D "SDKCONFIG=$PWD/build/panel-fx-target/sdkconfig" \
+  -D "SDKCONFIG_DEFAULTS=$PWD/sdkconfig.defaults;$PWD/main/experiments/sdkconfig.cmu" \
+  -D COMPONENTS=main -D "EXTRA_COMPONENT_DIRS=$PICO_CHECKOUT" \
+  -D "VOX_TTS_TOOLS_DIR=$TOOLS" -D VOX_DIPHONE=ON \
+  -D "FETCHCONTENT_SOURCE_DIR_VOX_DAISYSP=$DAISYSP" build
+```
+
+**Device** — Esptool v4.14.0 verified the existing partition table at
+0x8000, wrote the application at 0x10000 using `write_flash @app-flash_args`,
+and confirmed its digest with `verify_flash 0x10000 vox-01.bin`. On boot,
+the right pot selected FLG+CHORUS for Pico. The device prepared 15,424
+and 19,264 frames with 160.156 and 201.592 ms of DSP time, including
+cooperative yields. Listening on the DAC and exercising the new presets
+on the other engines remain open.
+
 ## Future milestones
 
 These are proposed scopes. Each needs explicit approval to become active.
