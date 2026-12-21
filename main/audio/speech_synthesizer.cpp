@@ -11,6 +11,11 @@
 #include "freertos/task.h"
 #include "picotts.h"
 #include "sdkconfig.h"
+#ifdef VOX_PICO_BENCHMARK
+#include "esp_timer.h"
+#include <cinttypes>
+#include "picoapi.h"
+#endif
 
 namespace {
 
@@ -38,11 +43,22 @@ std::size_t captured_samples = 0;
 std::size_t samples_since_yield = 0;
 bool capture_overflow = false;
 
+#ifdef VOX_PICO_BENCHMARK
+std::int64_t start_us = 0;
+std::int64_t first_pcm_us = 0;
+std::int64_t last_pcm_us = 0;
+std::int64_t idle_us = 0;
+#endif
+
 void collect_samples(std::int16_t* samples, unsigned count)
 {
     if (!capturing.load(std::memory_order_acquire)) {
         return;
     }
+#ifdef VOX_PICO_BENCHMARK
+    last_pcm_us = esp_timer_get_time();
+    if (first_pcm_us == 0) first_pcm_us = last_pcm_us;
+#endif
     if (!capture_overflow) {
         if (count > target.size() - captured_samples) {
             capture_overflow = true;
@@ -66,6 +82,9 @@ void capture_idle()
 {
     // PicoTTS can enter idle before receiving its first request.
     if (capturing.load(std::memory_order_acquire) && (captured_samples || capture_overflow)) {
+#ifdef VOX_PICO_BENCHMARK
+        idle_us = esp_timer_get_time();
+#endif
         capturing.store(false, std::memory_order_release);
         xEventGroupSetBits(capture_events, kCaptureDone);
     }
@@ -98,6 +117,11 @@ esp_err_t capture(const char* request, std::size_t text_bytes,
     samples_since_yield = 0;
     capture_overflow = false;
     xEventGroupClearBits(capture_events, kCaptureDone);
+#ifdef VOX_PICO_BENCHMARK
+    start_us = 0;
+    first_pcm_us = 0;
+    const auto submit_us = esp_timer_get_time();
+#endif
     capturing.store(true, std::memory_order_release);
     picotts_add(request, static_cast<unsigned>(text_bytes));
     const auto flags = xEventGroupWaitBits(capture_events, kCaptureDone, pdTRUE, pdTRUE,
@@ -113,11 +137,33 @@ esp_err_t capture(const char* request, std::size_t text_bytes,
         return ESP_ERR_INVALID_SIZE;
     }
 
+#ifdef VOX_PICO_BENCHMARK
+    const auto ready_us = esp_timer_get_time();
+    std::printf("VOXPICO %" PRId64 " %" PRId64 " %" PRId64 " %" PRId64
+                " %" PRId64 " %" PRId64 "\n",
+                start_us - submit_us, first_pcm_us - start_us,
+                last_pcm_us - first_pcm_us, idle_us - last_pcm_us,
+                ready_us - submit_us, ready_us - idle_us);
+#endif
     audio = {storage.first(captured_samples), PICOTTS_SAMPLE_FREQ_HZ};
     return ESP_OK;
 }
 
 }  // namespace
+
+#ifdef VOX_PICO_BENCHMARK
+extern "C" pico_Status __real_pico_putTextUtf8(pico_Engine, const pico_Char*, pico_Int16,
+                                              pico_Int16*);
+
+extern "C" pico_Status __wrap_pico_putTextUtf8(pico_Engine engine, const pico_Char* text,
+                                              pico_Int16 size, pico_Int16* processed)
+{
+    if (capturing.load(std::memory_order_acquire) && start_us == 0) {
+        start_us = esp_timer_get_time();
+    }
+    return __real_pico_putTextUtf8(engine, text, size, processed);
+}
+#endif
 
 esp_err_t speech::synthesize(const char* phrase, std::span<std::int16_t> storage, PcmAudio& audio)
 {

@@ -1593,6 +1593,51 @@ and 19,264 frames with 160.156 and 201.592 ms of DSP time, including
 cooperative yields. Listening on the DAC and exercising the new presets
 on the other engines remain open.
 
+## PicoTTS latency experiments
+
+Fixed dry phrase “The moon is blue.” with US English PicoTTS, Pitch/Rate/Gain
+100%, on the same ESP32-S3. The benchmark uses the firmware synthesis adapter
+and the serial WAV exporter. Timings exclude engine initialization, effects,
+playback and USB transfer. The two baseline boots supply ten warm samples.
+Each other profile supplies five warm samples. The table shows medians.
+Synthesis is measured from the first text byte handled by Pico to the final
+PCM callback and includes the adapter's cooperative scheduler yields.
+
+| Firmware | Warm runs | Queue (ms) | Synthesis (ms) | Tail (ms) | Total (ms) | Δ total | WAV matches |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original, -Og, 160 MHz | 10 | 49.901 | 1417.774 | 392.230 | 1859.932 | +0.0% | 6/6 |
+| Queue notifications, -Og, 160 MHz | 5 | 0.082 | 1430.442 | 1.527 | 1432.077 | -23.0% | 6/6 |
+| Pico core -O2, 160 MHz | 5 | 49.918 | 1522.876 | 397.121 | 1969.945 | +5.9% | 6/6 |
+| Pico core -O2, 240 MHz | 5 | 29.920 | 1367.781 | 392.216 | 1789.941 | -3.8% | 6/6 |
+| Original core, -Og, 240 MHz | 5 | 49.903 | 1200.646 | 399.358 | 1649.929 | -11.3% | 6/6 |
+
+Queue notifications saved 428 ms end to end. At 160 MHz, core `-O2`
+increased synthesis time by 105 ms. Raising the frequency to 240 MHz with
+the original compiler flags reduced synthesis time by 217 ms and total
+render time by 210 ms.
+
+**Device** — Esptool v4.14.0 verified each app-only write at `0x10000`.
+The USB boot log confirmed the CPU frequency. Both baseline boots and
+each experiment matched the complete original WAV at all six corresponding
+run indices. Each file contains 15,680 mono PCM16 frames at 16 kHz.
+Different run indices produced distinct WAVs even in the original build.
+Esptool verified the restored application after the measurements.
+
+**Host** — `PYTHONDONTWRITEBYTECODE=1 python3.12 -m unittest discover -s tests -v`
+passed 12 tests. The viseme asset suite skipped because the optional asset
+directory was unavailable. Both Pico dependency patches passed
+`git apply --check --whitespace=error` against the pinned checkout.
+
+**Target** — ESP-IDF 5.5.1 built every profile with the
+[benchmark build command](../README.md#benchmark-picotts-on-esp32-s3).
+The builds used separate SDK configurations and the embedded Pico US voice.
+The `-O2` builds initialize a local byte in Pico's file parser to address a
+GCC `-Werror=maybe-uninitialized` diagnostic. Compile commands showed `-O2`
+after `-Og` for the Pico core and `-Og` for the FreeRTOS wrapper and app.
+
+**Next action** — Exercise the queue change with representative phrase
+lengths under the full firmware's playback and UI workload before adoption.
+
 ## Future milestones
 
 These are proposed scopes. Each needs explicit approval to become active.
