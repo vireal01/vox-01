@@ -117,6 +117,12 @@ during long renders so the FreeRTOS idle task can run. The opt-in
 entry point, fixed phrase and single PSRAM capture buffer. The [evaluation report](../sample/README.md) records the
 control mapping, measurements and capture commands.
 
+The [240 MHz panel profile](../README.md#build-the-full-panel-firmware-with-faster-picotts)
+uses a patched Pico worker that waits on a FreeRTOS task notification.
+The adapter receives completion after the entire submission has arrived
+and Pico has delivered its last PCM block. The core retains `-Og` and
+the existing cooperative yields.
+
 `main/display/viseme_artwork.hpp` contains three closed full frames and four
 replacement patches per renderer, packed in SH1106 page-major order. Pico
 uses the A2 face and the A3 teeth pose. Idle, preparation and playback

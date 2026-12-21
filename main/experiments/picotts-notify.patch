@@ -1,0 +1,104 @@
+diff --git a/esp_picotts.c b/esp_picotts.c
+index accad1a..7c36c18 100644
+--- a/esp_picotts.c
++++ b/esp_picotts.c
+@@ -23,9 +23,10 @@
+ #define PICO_MEM_SIZE 1100000
+
+ #define PICOTASK_EXIT  0x0000001u
+
+-#define IDLE_WAIT_COUNT 5
++#define PICOTASK_INPUT 0x0000002u
++#define PICOTASK_INPUT_DONE 0x0000004u
+
+ static picotts_output_fn outputCb;
+ static picotts_error_notify_fn errorCb;
+ static picotts_idle_notify_fn idleCb;
+@@ -146,17 +147,21 @@ static void esp_pico_run(void *)
+   bool error = false;
+   enum {
+     WAITING_FOR_BYTES, WAITING_FOR_OUTPUT
+   } state = WAITING_FOR_BYTES;
+-  unsigned idles = 0;
++  bool input_done = false;
+
+   while(!error)
+   {
+     uint32_t flags;
+-    if (xTaskNotifyWait(0, ~0, &flags, 0) == pdPASS)
++    // A queued byte can also be present before the producer signals input.
++    TickType_t wait = uxQueueMessagesWaiting(textQ) == 0 ? portMAX_DELAY : 0;
++    if (xTaskNotifyWait(0, ~0, &flags, wait) == pdPASS)
+     {
+       if (flags & PICOTASK_EXIT)
+         break;
++      if (flags & PICOTASK_INPUT_DONE)
++        input_done = true;
+     }
+
+     uint8_t c;
+     while (xQueuePeek(textQ, &c, 0) == pdPASS)
+@@ -182,14 +187,8 @@ static void esp_pico_run(void *)
+
+     switch (state)
+     {
+       case WAITING_FOR_BYTES:
+-        if (idles < IDLE_WAIT_COUNT)
+-        {
+-          if (++idles == IDLE_WAIT_COUNT && idleCb)
+-            idleCb();
+-        }
+-        vTaskDelay(pdMS_TO_TICKS(100));
+         break;
+       case WAITING_FOR_OUTPUT:
+       {
+         int status;
+@@ -210,13 +209,22 @@ static void esp_pico_run(void *)
+         }
+         else
+         {
+           state = WAITING_FOR_BYTES;
+-          idles = 0;
+         }
+         break;
+        }
+     }
++
++    // Wait for the submission to finish as well as for Pico to drain PCM.
++    // The producer can wake us early if it fills the input queue.
++    if (input_done && !error && state == WAITING_FOR_BYTES &&
++        uxQueueMessagesWaiting(textQ) == 0)
++    {
++      input_done = false;
++      if (idleCb)
++        idleCb();
++    }
+   }
+   ESP_LOGI(tag, "Exiting task");
+   xSemaphoreGive(exitLock);
+   vTaskDelete(NULL);
+@@ -369,10 +377,22 @@ bool picotts_init(unsigned prio, picotts_output_fn cb, int core)
+
+
+ void picotts_add(const char *text, unsigned len)
+ {
+-  while(len--)
+-    xQueueSendToBack(textQ, text++, portMAX_DELAY);
++  if (!len)
++    return;
++
++  while (len--)
++  {
++    if (xQueueSendToBack(textQ, text, 0) != pdPASS)
++    {
++      // Wake the consumer before blocking on a full queue.
++      xTaskNotify(picoTask, PICOTASK_INPUT, eSetBits);
++      xQueueSendToBack(textQ, text, portMAX_DELAY);
++    }
++    ++text;
++  }
++  xTaskNotify(picoTask, PICOTASK_INPUT_DONE, eSetBits);
+ }
+
+
+ void picotts_shutdown(void)

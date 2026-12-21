@@ -162,6 +162,72 @@ the most recent playback for the active topic and renderer.
 python scripts/fetch_wav.py --wait /dev/cu.YOUR_BOARD_PORT phrase.wav
 ```
 
+## Benchmark PicoTTS on ESP32-S3
+
+The opt-in benchmark synthesizes “The moon is blue.” with the embedded US
+English voice and Pitch, Rate and Gain at 100%. It exports the dry mono
+16 kHz PCM and measures the time from request submission to buffer
+readiness, excluding engine initialization and USB transfer.
+
+In an activated ESP-IDF 5.5.1 shell, set `PICO_CHECKOUT` to a separate
+checkout of the commit pinned in [the component manifest](main/idf_component.yml).
+Use a fresh build directory per profile.
+
+```sh
+BUILD=build/pico-benchmark
+DEFAULTS="$PWD/sdkconfig.defaults;$PWD/main/experiments/sdkconfig.pico-benchmark;$PWD/main/experiments/sdkconfig.cmu"
+IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B "$BUILD" \
+  -D "SDKCONFIG=$PWD/$BUILD/sdkconfig" -D "SDKCONFIG_DEFAULTS=$DEFAULTS" \
+  -D COMPONENTS=main -D "EXTRA_COMPONENT_DIRS=$PICO_CHECKOUT" \
+  -D VOX_PICO_BENCHMARK=ON build
+```
+
+With the 12 MiB factory partition already installed, flash the app and
+record six requests after the board resets. Use an unused output directory.
+
+```sh
+(cd "$BUILD" && python -m esptool --chip esp32s3 -p "$PORT" -b 460800 \
+  --before usb_reset --after watchdog_reset write_flash --verify @flash_app_args)
+python -B scripts/bench_pico.py "$PORT" "$BUILD/capture"
+```
+
+Run 0 initializes Pico. Warm timing uses runs 1–5. Compare complete WAV
+files from the same run index after each reset. Pico preserves synthesis
+state across successive renders, so different indices can produce
+different PCM even with the same settings. In `timing.csv`, add
+`first_pcm_us` and `pcm_span_us` for the interval from Pico receiving text
+to the final PCM callback.
+
+For the queue experiment, apply
+`git -C "$PICO_CHECKOUT" apply "$PWD/main/experiments/picotts-notify.patch"`
+to a separate pinned checkout before building. For the combined queue
+and 240 MHz profile, append
+`;$PWD/main/experiments/sdkconfig.pico-240` to `DEFAULTS`.
+Use the clean dependency for the original benchmark. See the [device
+results](docs/PLAN.md#picotts-latency-experiments).
+
+## Build the full panel firmware with faster PicoTTS
+
+Apply the Pico notification patch to the pinned `PICO_CHECKOUT` as shown
+above. Set `TOOLS` and `DAISYSP` to the pinned checkouts in the
+[voice engine guide](docs/VOICE-ENGINE-EXPERIMENT.md). The build uses the
+panel application with the Pico, Formant, PSOLA and Diphone voices and
+the USB serial console.
+
+```sh
+BUILD=build/panel-pico-240
+DEFAULTS="$PWD/sdkconfig.defaults;$PWD/main/experiments/sdkconfig.cmu;$PWD/main/experiments/sdkconfig.voice-presets;$PWD/main/experiments/sdkconfig.pico-240"
+IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B "$BUILD" \
+  -D "SDKCONFIG=$PWD/$BUILD/sdkconfig" -D "SDKCONFIG_DEFAULTS=$DEFAULTS" \
+  -D COMPONENTS=main -D "EXTRA_COMPONENT_DIRS=$PICO_CHECKOUT" \
+  -D "VOX_TTS_TOOLS_DIR=$TOOLS" -D VOX_DIPHONE=ON \
+  -D "FETCHCONTENT_SOURCE_DIR_VOX_DAISYSP=$DAISYSP" build
+```
+
+With the 12 MiB factory partition installed, use the app-only flash
+command above. Startup should report 240 MHz, send the first OLED frame,
+initialize the panel controls and prepare two Pico phrases.
+
 ## Select a topic and play through PCM5102A
 
 Use the DAC jack with your line input. Rotate the EC11 to move between

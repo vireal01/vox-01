@@ -1,3 +1,17 @@
+option(VOX_PICO_BENCHMARK "Build the fixed-phrase PicoTTS benchmark" OFF)
+if(VOX_PICO_BENCHMARK)
+    idf_component_register(
+        SRCS "experiments/pico_benchmark.cpp" "audio/speech_synthesizer.cpp" "transport/wav_serial.cpp"
+        PRIV_INCLUDE_DIRS "."
+        PRIV_REQUIRES esp_driver_uart esp_driver_usb_serial_jtag esp_timer freertos heap log mbedtls picotts vfs
+    )
+    idf_component_get_property(pico_dir picotts COMPONENT_DIR)
+    target_include_directories(${COMPONENT_LIB} SYSTEM PRIVATE "${pico_dir}/pico/lib")
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE VOX_PICO_BENCHMARK=1)
+    target_link_options(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=pico_putTextUtf8")
+    return()
+endif()
+
 option(VOX_VOICE_PRESETS "Build the PicoTTS preset experiment" OFF)
 
 if(VOX_VOICE_PRESETS)
