@@ -1642,8 +1642,28 @@ The `-O2` builds initialize a local byte in Pico's file parser to address a
 GCC `-Werror=maybe-uninitialized` diagnostic. Compile commands showed `-O2`
 after `-Og` for the Pico core and `-Og` for the FreeRTOS wrapper and app.
 
-**Next action** — Exercise the queue change with representative phrase
-lengths under the full firmware's playback and UI workload before adoption.
+### Full panel firmware with Pico latency changes
+
+**Host** — `PYTHONDONTWRITEBYTECODE=1 python3.12 -m unittest discover -s tests -v`
+passed 12 tests. The viseme asset suite skipped because the optional asset
+directory was unavailable.
+
+**Target** — The [full panel build command](../README.md#build-the-full-panel-firmware-with-faster-picotts)
+passed with ESP-IDF 5.5.1 and produced a 3,149,936-byte ESP32-S3 app. The
+compile database includes the production entry point, DAC playback, phrase
+bank and Diphone adapter. The patched Pico core and wrapper compile at
+`-Og` and the target configuration sets the CPU to 240 MHz.
+
+**Device** — Esptool v4.14.0 verified the app-only write at `0x10000`.
+The USB log confirmed 240 MHz, USB WAV export initialization, an OLED
+response at `0x3c` with the first frame sent and MVP1 panel controls ready.
+The full phrase bank prepared two Cyberpunk phrases with Pico and
+FLG+CHORUS in 2,448 and 2,457 ms. These are whole phrase preparation
+measurements for generated texts. The accelerated panel image remained
+installed.
+
+**Next action** — Verify physical Trigger and analog DAC playback on
+the assembled panel.
 
 ## Future milestones
 

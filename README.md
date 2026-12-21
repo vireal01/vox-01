@@ -202,9 +202,31 @@ For the queue experiment, apply
 `git -C "$PICO_CHECKOUT" apply "$PWD/main/experiments/picotts-notify.patch"`
 to a separate pinned checkout before building. For the combined queue
 and 240 MHz profile, append
-`;$PWD/main/experiments/sdkconfig.pico-benchmark-240` to `DEFAULTS`.
+`;$PWD/main/experiments/sdkconfig.pico-240` to `DEFAULTS`.
 Use the clean dependency for the original benchmark. See the [device
 results](docs/PLAN.md#picotts-latency-experiments).
+
+## Build the full panel firmware with faster PicoTTS
+
+Apply the Pico notification patch to the pinned `PICO_CHECKOUT` as shown
+above. Set `TOOLS` and `DAISYSP` to the pinned checkouts in the
+[voice engine guide](docs/VOICE-ENGINE-EXPERIMENT.md). The build uses the
+panel application with the Pico, Formant, PSOLA and Diphone voices and
+the USB serial console.
+
+```sh
+BUILD=build/panel-pico-240
+DEFAULTS="$PWD/sdkconfig.defaults;$PWD/main/experiments/sdkconfig.cmu;$PWD/main/experiments/sdkconfig.voice-presets;$PWD/main/experiments/sdkconfig.pico-240"
+IDF_TARGET=esp32s3 IDF_COMPONENT_MANAGER=0 idf.py -B "$BUILD" \
+  -D "SDKCONFIG=$PWD/$BUILD/sdkconfig" -D "SDKCONFIG_DEFAULTS=$DEFAULTS" \
+  -D COMPONENTS=main -D "EXTRA_COMPONENT_DIRS=$PICO_CHECKOUT" \
+  -D "VOX_TTS_TOOLS_DIR=$TOOLS" -D VOX_DIPHONE=ON \
+  -D "FETCHCONTENT_SOURCE_DIR_VOX_DAISYSP=$DAISYSP" build
+```
+
+With the 12 MiB factory partition installed, use the app-only flash
+command above. Startup should report 240 MHz, send the first OLED frame,
+initialize the panel controls and prepare two Pico phrases.
 
 ## Select a topic and play through PCM5102A
 
