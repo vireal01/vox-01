@@ -1610,11 +1610,18 @@ PCM callback and includes the adapter's cooperative scheduler yields.
 | Pico core -O2, 160 MHz | 5 | 49.918 | 1522.876 | 397.121 | 1969.945 | +5.9% | 6/6 |
 | Pico core -O2, 240 MHz | 5 | 29.920 | 1367.781 | 392.216 | 1789.941 | -3.8% | 6/6 |
 | Original core, -Og, 240 MHz | 5 | 49.903 | 1200.646 | 399.358 | 1649.929 | -11.3% | 6/6 |
+| Queue notifications, -Og, 240 MHz | 5 | 0.062 | 1233.277 | 1.483 | 1234.841 | -33.6% | 6/6 |
 
 Queue notifications saved 428 ms end to end. At 160 MHz, core `-O2`
 increased synthesis time by 105 ms. Raising the frequency to 240 MHz with
 the original compiler flags reduced synthesis time by 217 ms and total
 render time by 210 ms.
+
+Together, queue notifications and 240 MHz saved 625 ms against the original
+profile, 197 ms against notifications alone, and 415 ms against frequency
+alone. The combined profile kept the core, wrapper and app at `-Og`. Esptool
+confirmed the existing app before the test and verified restoration
+afterward.
 
 **Device** — Esptool v4.14.0 verified each app-only write at `0x10000`.
 The USB boot log confirmed the CPU frequency. Both baseline boots and

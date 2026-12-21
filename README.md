@@ -200,8 +200,11 @@ to the final PCM callback.
 
 For the queue experiment, apply
 `git -C "$PICO_CHECKOUT" apply "$PWD/main/experiments/picotts-notify.patch"`
-to a separate pinned checkout before building. Use the clean dependency
-for the original benchmark. See the [device results](docs/PLAN.md#picotts-latency-experiments).
+to a separate pinned checkout before building. For the combined queue
+and 240 MHz profile, append
+`;$PWD/main/experiments/sdkconfig.pico-benchmark-240` to `DEFAULTS`.
+Use the clean dependency for the original benchmark. See the [device
+results](docs/PLAN.md#picotts-latency-experiments).
 
 ## Select a topic and play through PCM5102A
 
